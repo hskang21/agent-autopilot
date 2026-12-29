@@ -233,6 +233,15 @@ def cmd_install():
     os.chmod(BIN_PATH, os.stat(BIN_PATH).st_mode | stat.S_IXUSR |
              stat.S_IXGRP | stat.S_IXOTH)
     print(f"installed {BIN_PATH}")
+    for name in ("autopilot", "aap"):
+        alias = os.path.join(BIN_DIR, name)
+        if os.path.islink(alias) or not os.path.exists(alias):
+            if os.path.islink(alias):
+                os.remove(alias)
+            os.symlink(BIN_PATH, alias)
+            print(f"alias: {name} -> agent-autopilot")
+        else:
+            print(f"alias {name}: skipped (a file with that name exists)")
     print(f"program files -> {DATA_DIR}")
     if os.path.isdir(os.path.join(src, ".git")):
         with open(os.path.join(CONFIG_DIR, "source.txt"), "w") as f:
@@ -318,6 +327,11 @@ def cmd_uninstall():
             print("Codex hook removed.")
         except Exception as exc:
             print(f"Codex hooks.json not modified ({exc}).")
+    for name in ("autopilot", "aap"):
+        alias = os.path.join(BIN_DIR, name)
+        if os.path.islink(alias) and os.readlink(alias) == BIN_PATH:
+            os.remove(alias)
+            print(f"alias {name} removed.")
     print(f"Config/log kept in {CONFIG_DIR} and {STATE_DIR} "
           "(delete manually if wanted).")
 
