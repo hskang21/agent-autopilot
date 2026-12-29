@@ -72,6 +72,44 @@ keeps you current.
 
 Switch with `aap mode <mode>`; no restart needed.
 
+## Trying a command: `aap check`
+
+`check` is a dry run: it shows how Autopilot would classify a
+command, without executing anything.
+
+```sh
+$ aap check git status
+green (auto-approved): git status (read-only)
+
+$ aap check npm install
+yellow (goes to guardian / you): npm install/update
+
+$ aap check git push
+red (blocked): git push
+```
+
+The level is what would happen in `auto` mode; the text after it is
+the reason. Your custom allow/deny lists count, so `check` is the
+way to verify a new rule took effect:
+
+```sh
+$ aap allow add git commit
+added: git commit (effective immediately)
+$ aap check git commit -m fix
+green (auto-approved): custom allow: git commit
+```
+
+Quote compound commands so your shell does not split them first;
+they are judged by their most dangerous part:
+
+```sh
+$ aap check "ls && rm -rf /tmp/x"
+red (blocked): rm with recursive/force flags
+```
+
+Classification uses your current directory as the workspace, so
+`cd` into the project first when checking file commands.
+
 ## Custom allow / deny
 
 `aap allow add <prefix...>` writes to
