@@ -441,9 +441,39 @@ def cmd_list_file(path, args):
         sys.exit(2)
 
 
+def cmd_help():
+    title("AGENT-AUTOPILOT HELP")
+    print()
+    print("  auto-approve safe Claude Code / Codex actions,")
+    print("  block dangerous ones. three names, same program:")
+    print("  agent-autopilot, autopilot, aap")
+    section("commands")
+    for usage, desc in [
+        ("aap status", "mode, hooks, paths"),
+        ("aap mode [shadow|enforce-green]", "show or set mode"),
+        ("aap stop | resume", "emergency stop / resume"),
+        ("aap allow list|add|remove <prefix...>", "custom auto-approve"),
+        ("aap deny list|add|remove <prefix...>", "custom blocked"),
+        ("aap check <command...>", "classify a command (dry run)"),
+        ("aap log [-n N]", "recent decisions (JSONL)"),
+        ("aap update", "git pull the clone + reinstall"),
+        ("aap uninstall", "remove hooks + trust record"),
+        ("aap help", "this help"),
+    ]:
+        print(f"  {usage:<42} {desc}")
+    section("paths")
+    row("command", short(BIN_PATH))
+    row("program", short(DATA_DIR) + "/")
+    row("config", short(CONFIG_DIR) + "/")
+    row("log", short(LOG_FILE))
+    section("docs")
+    row("commands", "docs/COMMANDS.md in the clone")
+    row("output", "docs/OUTPUT.md in the clone")
+
+
 def main(argv):
     if not argv or argv[0] in ("-h", "--help", "help"):
-        print(__doc__)
+        cmd_help()
         return
     cmd, args = argv[0], argv[1:]
     if cmd == "update":
