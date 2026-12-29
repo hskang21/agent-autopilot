@@ -2,7 +2,7 @@
 
   command   ~/.local/bin/agent-autopilot
   program   ~/.local/share/agent-autopilot/
-  config    ~/.config/agent-autopilot/   (mode.txt, allow.txt, deny.txt, STOP)
+  config    ~/.config/agent-autopilot/   (mode.txt, allow.txt, deny.txt, STOP, source.txt)
   state/log ~/.local/state/agent-autopilot/log.jsonl
 Respects XDG_CONFIG_HOME / XDG_DATA_HOME / XDG_STATE_HOME if set.
 """
