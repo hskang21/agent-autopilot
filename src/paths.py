@@ -33,6 +33,8 @@ def ensure_dirs():
 def read_mode():
     try:
         with open(MODE_FILE) as f:
-            return f.read().strip().splitlines()[0].strip() or "shadow"
+            mode = f.read().strip().splitlines()[0].strip()
+            return {"shadow": "watch", "enforce-green": "auto"}.get(
+                mode, mode or "watch")
     except Exception:
-        return "shadow"
+        return "watch"

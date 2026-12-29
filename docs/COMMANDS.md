@@ -1,6 +1,6 @@
 # Autopilot command list
 
-What happens to each command in `enforce-green` mode. In `shadow` mode
+What happens to each command in `auto` mode. In `watch` mode
 everything is only logged. Source of truth is `src/policy.py`; this file is
 generated from it (regenerate after rule changes).
 

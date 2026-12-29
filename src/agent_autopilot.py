@@ -6,7 +6,7 @@ Usage:
   (first install only: python3 install.py from the clone)
   agent-autopilot uninstall          remove hooks + trust record
   agent-autopilot status             mode, hooks, paths
-  agent-autopilot mode [shadow|enforce-green]
+  agent-autopilot mode [watch|auto]
   agent-autopilot stop | resume      emergency stop / resume
   agent-autopilot log [-n N]         show recent decisions
   agent-autopilot allow list|add <prefix...>|remove <prefix...>
@@ -70,6 +70,8 @@ def source_dir():
 
 
 NOTES = []
+MODE_MEANING = {"watch": "log only, change nothing",
+                "auto": "auto-approve green, block red/black"}
 
 
 def note(msg):
@@ -260,7 +262,7 @@ def cmd_install():
             f.write(src + "\n")
     if not os.path.exists(MODE_FILE):
         with open(MODE_FILE, "w") as f:
-            f.write("shadow\n")
+            f.write("watch\n")
     for path, label in ((ALLOW_FILE, "auto-approve"), (DENY_FILE, "blocked")):
         if not os.path.exists(path):
             with open(path, "w") as f:
@@ -403,7 +405,7 @@ def cmd_status():
             trusted = codex_hook_hash(matcher, handler) in text and key in text
     except Exception:
         pass
-    print(f"mode: {read_mode()}"
+    print(f"mode: {read_mode()} ({MODE_MEANING.get(read_mode(), '?')})"
           + (" (stopped)" if os.path.exists(STOP_FILE) else ""))
     print(f"claude: {'hook registered' if claude else 'hook NOT registered'}")
     print("codex: " + (("hook registered, "
@@ -466,7 +468,7 @@ Usage:
 
 Commands:
   status                              Show mode, hooks and paths
-  mode [shadow|enforce-green]         Show or set the mode
+  mode [watch|auto]                   Show or set the mode
   stop                                Emergency stop (hooks do nothing)
   resume                              Resume after stop
   allow list|add|remove <prefix...>   Custom auto-approved commands
@@ -479,7 +481,7 @@ Commands:
 
 Examples:
   aap status
-  aap mode enforce-green
+  aap mode auto
   aap allow add git commit
   aap check git push
 
@@ -504,15 +506,17 @@ def main(argv):
         cmd_status()
     elif cmd == "mode":
         if not args:
-            print(f"mode: {read_mode()}"
+            print(f"mode: {read_mode()} ({MODE_MEANING.get(read_mode(), '?')})"
                   + (" (stopped)" if os.path.exists(STOP_FILE) else ""))
-        elif args[0] in ("shadow", "enforce-green"):
+        elif args[0] in ("watch", "auto", "shadow", "enforce-green"):
+            mode = {"shadow": "watch",
+                    "enforce-green": "auto"}.get(args[0], args[0])
             ensure_dirs()
             with open(MODE_FILE, "w") as f:
-                f.write(args[0] + "\n")
-            print(f"mode: {args[0]}")
+                f.write(mode + "\n")
+            print(f"mode: {mode} ({MODE_MEANING[mode]})")
         else:
-            error("mode must be shadow or enforce-green")
+            error("mode must be watch (log only) or auto (act on decisions)")
             sys.exit(2)
     elif cmd == "stop":
         ensure_dirs()

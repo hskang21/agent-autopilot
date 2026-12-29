@@ -7,8 +7,8 @@ Claude Code and Codex share one green/yellow/red/black rule set and one
 log (~/.local/state/agent-autopilot/log.jsonl).
 
 Modes (first line of ~/.config/agent-autopilot/mode.txt):
-  shadow        log the would-be decision, decide nothing (default)
-  enforce-green green -> allow, black/red -> deny with reason,
+  watch        log the would-be decision, decide nothing (default)
+  auto green -> allow, black/red -> deny with reason,
                 yellow -> decide nothing (normal guardian/user flow)
 
 Note: Codex PermissionRequest has no "ask" decision, so red is denied
@@ -83,7 +83,7 @@ def main():
         "session": payload.get("session_id", ""),
     })
 
-    if stopped or mode != "enforce-green":
+    if stopped or mode != "auto":
         return
     if level == "green":
         decision = {"behavior": "allow"}

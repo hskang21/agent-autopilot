@@ -2,8 +2,8 @@
 """Claude Code PreToolUse hook for Autopilot.
 
 Modes (first line of ~/.config/agent-autopilot/mode.txt):
-  shadow        log the would-be decision, change nothing (default)
-  enforce-green auto-allow green, force prompt on red, deny black,
+  watch        log the would-be decision, change nothing (default)
+  auto auto-allow green, force prompt on red, deny black,
                 leave yellow to Claude Code's normal permission flow
 
 Emergency stop: agent-autopilot stop (creates STOP in the config dir).
@@ -59,8 +59,8 @@ def main():
         "session": payload.get("session_id", ""),
     })
 
-    if stopped or mode != "enforce-green":
-        return  # shadow: observe only
+    if stopped or mode != "auto":
+        return  # watch: observe only
 
     decision = {"green": "allow", "red": "ask", "black": "deny"}.get(level)
     if decision:

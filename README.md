@@ -39,7 +39,7 @@ hooks), `autopilot`, and `aap` (shortest). Examples use `aap`.
 
 ```sh
 aap status                     # mode, hooks, paths
-aap mode enforce-green         # or: aap mode shadow
+aap mode auto         # or: aap mode watch
 aap allow add git commit       # yellow -> green, effective immediately
 aap allow list                 # also: allow remove <prefix...>
 aap deny add gh pr merge       # custom blocked prefix
@@ -56,9 +56,9 @@ keeps you current.
 
 ## Modes
 
-- `shadow` (default) — log only, change nothing. Run it a few days
+- `watch` (default) — log only, change nothing. Run it a few days
   and compare the log against what you actually approved.
-- `enforce-green` — green auto-approved, yellow left to the normal
+- `auto` — green auto-approved, yellow left to the normal
   flow, red/black denied. (Codex has no "ask" decision, so red is
   denied with a reason for the human to act on; Claude Code is
   forced to prompt on red.)
