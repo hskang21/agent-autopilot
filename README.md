@@ -108,7 +108,7 @@ tests/
   test_policy.py            classifier tests (42 cases)
 docs/
   COMMANDS.md               allow / ask / blocked command list
-  OUTPUT.md                 CLI output spec
+  OUTPUT.md                 install/uninstall output spec
 examples/
   allow.txt.example         custom auto-approve prefixes
   deny.txt.example          custom blocked prefixes
@@ -117,7 +117,8 @@ examples/
 
 The installed program layout is flat under
 `~/.local/share/agent-autopilot/`; the folders above are for reading
-the repo. CLI output follows [docs/OUTPUT.md](docs/OUTPUT.md).
+the repo. Install/uninstall output follows [docs/OUTPUT.md](docs/OUTPUT.md);
+other commands use standard CLI layout.
 
 ## Uninstall
 

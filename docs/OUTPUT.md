@@ -1,35 +1,56 @@
-# CLI output spec
+# Output spec
 
-Every command follows the same shape so output is scannable and
-script-friendly:
+Two families:
+
+## install / uninstall (the sectioned spec)
+
+`python3 install.py`, the reinstall inside `aap update`, and
+`aap uninstall` print a sectioned report:
 
 ```
 ====================================================
-AGENT-AUTOPILOT <RESULT>          <- title: uppercase, = banner
+AGENT-AUTOPILOT INSTALLED
 ====================================================
 
-paths                             <- section name, lowercase
+paths
 ----------------------------------------------------
-  <label>    <value>              <- rows: 2-space indent,
-  <label>    <value>                 label padded to 11 chars
+  command    ~/.local/bin/agent-autopilot
+  aliases    autopilot, aap
+  program    ~/.local/share/agent-autopilot/
+  config     ~/.config/agent-autopilot/
+  log        ~/.local/state/agent-autopilot/log.jsonl
 
 status
 ----------------------------------------------------
-  <label>    <value>
+  mode       enforce-green
+  claude     hook registered
+  codex      hook registered, trusted
+
+next
+----------------------------------------------------
+  run        aap status
 ```
 
 Rules:
 
-- Title first, then sections separated by a 52-dash divider.
-- Install/status always show the paths section.
-- Labels are lowercase, max 11 chars, left-aligned; values start at
-  column 14 always.
-- Paths under $HOME are shortened to `~/...`.
-- Status words are lowercase (`registered`, `trusted`, `stopped`);
-  problems are shouted (`NOT registered`, `NOT trusted`).
-- One-line results (mode/stop/allow add/check) are a single row,
-  no title.
-- Errors go to stderr as `error: <message>`, exit code non-zero.
-- `aap log` is the exception: raw JSONL, machine-readable.
-- No color, no emoji, no progress spinners: output must paste
-  cleanly into chat/issues and diff cleanly between runs.
+- Title: `=` banner (52 chars), uppercase title, `=` banner.
+- Sections: lowercase name, 52-dash divider, then rows.
+- Rows: 2-space indent, label padded to 11 chars, value starts
+  column 14. Paths shortened to `~/...`.
+- Install always shows `paths` then `status`, ends with `next`.
+  Optional rows (aliases, backups, note) only when they occur.
+- Status words lowercase; problems shouted (`NOT registered`,
+  `NOT trusted`).
+- No colour, emoji or spinners.
+
+## everything else (standard CLI conventions)
+
+All other commands follow ordinary CLI layout, like git/gh:
+
+- `aap help` — `Usage:` / `Commands:` / `Examples:` / `Paths:`.
+- `aap status` — plain `key: value` lines.
+- One-line results are plain sentences (`mode: enforce-green`,
+  `added: git commit (effective immediately)`, `red: git push`).
+- `aap log` prints raw JSONL, pipe-friendly.
+- Errors go to stderr as `error: <message>` with a non-zero exit;
+  unknown commands point at `aap help`.

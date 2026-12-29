@@ -305,7 +305,7 @@ def cmd_update():
         error("source repo unknown; run install once from your clone:")
         error("  cd <agent-autopilot clone> && python3 install.py")
         sys.exit(1)
-    title(f"agent-autopilot update\n\n  repo      {short(repo)}")
+    print(f"updating from {short(repo)} ...")
     result = subprocess.run(["git", "-C", repo, "pull", "--ff-only"])
     if result.returncode != 0:
         error("git pull failed; nothing was reinstalled")
@@ -386,24 +386,22 @@ def cmd_status():
             trusted = codex_hook_hash(matcher, handler) in text and key in text
     except Exception:
         pass
-    title("agent-autopilot status")
-    section("paths")
-    row("command", short(BIN_PATH) + ("" if os.path.exists(BIN_PATH)
-                                      else " (not installed)"))
-    row("program", short(DATA_DIR) + "/")
-    row("config", short(CONFIG_DIR) + "/")
-    row("log", short(LOG_FILE))
-    section("status")
-    row("mode", read_mode() + (" (stopped)" if os.path.exists(STOP_FILE) else ""))
-    row("claude", "hook registered" if claude else "hook NOT registered")
-    row("codex", ("hook registered" + (", trusted" if trusted
-                                       else ", NOT trusted"))
-        if codex else "hook NOT registered")
+    print(f"mode: {read_mode()}"
+          + (" (stopped)" if os.path.exists(STOP_FILE) else ""))
+    print(f"claude: {'hook registered' if claude else 'hook NOT registered'}")
+    print("codex: " + (("hook registered, "
+                        + ("trusted" if trusted else "NOT trusted"))
+                       if codex else "hook NOT registered"))
     for label, path in (("allow", ALLOW_FILE), ("deny", DENY_FILE)):
         entries = _list_entries(path)
-        row(label, f"{len(entries)} custom prefix(es)"
-            + (f": {', '.join(entries)}" if entries else ""))
-
+        print(f"{label}: {len(entries)} custom prefix(es)"
+              + (f": {', '.join(entries)}" if entries else ""))
+    print()
+    print(f"command: {short(BIN_PATH)}"
+          + ("" if os.path.exists(BIN_PATH) else " (not installed)"))
+    print(f"program: {short(DATA_DIR)}/")
+    print(f"config: {short(CONFIG_DIR)}/")
+    print(f"log: {short(LOG_FILE)}")
 
 def _list_entries(path):
     try:
@@ -420,12 +418,12 @@ def cmd_list_file(path, args):
     elif args[0] == "add" and len(args) > 1:
         prefix = " ".join(args[1:])
         if prefix in _list_entries(path):
-            row("allow" if "allow" in path else "deny", f"already present: {prefix}")
+            print(f"already present: {prefix}")
             return
         ensure_dirs()
         with open(path, "a") as f:
             f.write(prefix + "\n")
-        row("added", f"{prefix} (effective immediately)")
+        print(f"added: {prefix} (effective immediately)")
     elif args[0] == "remove" and len(args) > 1:
         prefix = " ".join(args[1:])
         lines = open(path).readlines() if os.path.exists(path) else []
@@ -435,41 +433,45 @@ def cmd_list_file(path, args):
             return
         with open(path, "w") as f:
             f.writelines(kept)
-        row("removed", prefix)
+        print(f"removed: {prefix}")
     else:
-        print(__doc__)
+        error("usage: aap allow|deny list|add <prefix...>|remove <prefix...>")
         sys.exit(2)
 
 
 def cmd_help():
-    title("AGENT-AUTOPILOT HELP")
-    print()
-    print("  auto-approve safe Claude Code / Codex actions,")
-    print("  block dangerous ones. three names, same program:")
-    print("  agent-autopilot, autopilot, aap")
-    section("commands")
-    for usage, desc in [
-        ("aap status", "mode, hooks, paths"),
-        ("aap mode [shadow|enforce-green]", "show or set mode"),
-        ("aap stop | resume", "emergency stop / resume"),
-        ("aap allow list|add|remove <prefix...>", "custom auto-approve"),
-        ("aap deny list|add|remove <prefix...>", "custom blocked"),
-        ("aap check <command...>", "classify a command (dry run)"),
-        ("aap log [-n N]", "recent decisions (JSONL)"),
-        ("aap update", "git pull the clone + reinstall"),
-        ("aap uninstall", "remove hooks + trust record"),
-        ("aap help", "this help"),
-    ]:
-        print(f"  {usage:<42} {desc}")
-    section("paths")
-    row("command", short(BIN_PATH))
-    row("program", short(DATA_DIR) + "/")
-    row("config", short(CONFIG_DIR) + "/")
-    row("log", short(LOG_FILE))
-    section("docs")
-    row("commands", "docs/COMMANDS.md in the clone")
-    row("output", "docs/OUTPUT.md in the clone")
+    print("""agent-autopilot - auto-approve safe Claude Code / Codex actions,
+block dangerous ones. Also available as: autopilot, aap
 
+Usage:
+  aap <command> [arguments]
+
+Commands:
+  status                              Show mode, hooks and paths
+  mode [shadow|enforce-green]         Show or set the mode
+  stop                                Emergency stop (hooks do nothing)
+  resume                              Resume after stop
+  allow list|add|remove <prefix...>   Custom auto-approved commands
+  deny list|add|remove <prefix...>    Custom blocked commands
+  check <command...>                  Classify a command (dry run)
+  log [-n N]                          Show recent decisions
+  update                              Git pull the clone and reinstall
+  uninstall                           Remove hooks and trust record
+  help                                Show this help
+
+Examples:
+  aap status
+  aap mode enforce-green
+  aap allow add git commit
+  aap check git push
+
+Paths:
+  command   ~/.local/bin/agent-autopilot
+  program   ~/.local/share/agent-autopilot/
+  config    ~/.config/agent-autopilot/
+  log       ~/.local/state/agent-autopilot/log.jsonl
+
+See docs/COMMANDS.md in the clone for the allow/ask/blocked list.""")
 
 def main(argv):
     if not argv or argv[0] in ("-h", "--help", "help"):
@@ -489,18 +491,18 @@ def main(argv):
             ensure_dirs()
             with open(MODE_FILE, "w") as f:
                 f.write(args[0] + "\n")
-            row("mode", args[0])
+            print(f"mode: {args[0]}")
         else:
             error("mode must be shadow or enforce-green")
             sys.exit(2)
     elif cmd == "stop":
         ensure_dirs()
         open(STOP_FILE, "w").close()
-        row("stopped", "hooks now do nothing (resume: aap resume)")
+        print("stopped: hooks now do nothing (resume with: aap resume)")
     elif cmd == "resume":
         if os.path.exists(STOP_FILE):
             os.remove(STOP_FILE)
-        row("resumed", f"mode {read_mode()}")
+        print(f"resumed: mode {read_mode()}")
     elif cmd == "log":
         n = 20
         if args[:1] == ["-n"] and len(args) > 1:
@@ -521,8 +523,7 @@ def main(argv):
         sys.path.insert(0, DATA_DIR)
         from policy import classify_bash
         level, reason = classify_bash(" ".join(args), os.getcwd())
-        row("level", level)
-        row("reason", reason)
+        print(f"{level}: {reason}")
     elif cmd == "hook" and args[:1] in (["claude"], ["codex"]):
         sys.path.insert(0, DATA_DIR)
         if args[0] == "claude":
@@ -532,7 +533,8 @@ def main(argv):
             import codex_hook
             codex_hook.main()
     else:
-        print(__doc__)
+        error(f"unknown command: {cmd}")
+        print("Run 'aap help' for usage.", file=sys.stderr)
         sys.exit(2)
 
 
