@@ -74,7 +74,8 @@ def install():
         groups = settings.setdefault("hooks", {}).setdefault("PreToolUse", [])
         groups.append({
             "matcher": "*",
-            "hooks": [{"type": "command", "command": HOOK_CMD, "timeout": 10}],
+            "hooks": [{"type": "command", "command": HOOK_CMD, "timeout": 10,
+                       "statusMessage": "Autopilot: checking tool call"}],
         })
         save_settings(settings)
         print("Claude Code hook: registered (PreToolUse, all tools)")
@@ -94,7 +95,21 @@ def install():
         already = any("codex_hook.py" in h.get("command", "")
                       for g in groups for h in g.get("hooks", []))
         if already:
-            print("Codex hook: already registered, hooks.json untouched")
+            upgraded = False
+            for g in groups:
+                for h in g.get("hooks", []):
+                    if "codex_hook.py" in h.get("command", "") and not h.get("statusMessage"):
+                        h["statusMessage"] = "Autopilot: checking approval request"
+                        upgraded = True
+            if upgraded:
+                backup = hooks_path + ".autopilot-backup-" + time.strftime("%Y%m%d%H%M%S")
+                shutil.copy2(hooks_path, backup)
+                with open(hooks_path, "w") as f:
+                    json.dump(hooks_data, f, indent=2, ensure_ascii=False)
+                    f.write("\n")
+                print("Codex hook: added statusMessage (display name); re-trust via /hooks")
+            else:
+                print("Codex hook: already registered, hooks.json untouched")
         else:
             if os.path.exists(hooks_path):
                 backup = hooks_path + ".autopilot-backup-" + time.strftime("%Y%m%d%H%M%S")
@@ -102,7 +117,8 @@ def install():
                 print(f"backed up hooks.json -> {backup}")
             groups.append({
                 "matcher": "*",
-                "hooks": [{"type": "command", "command": codex_cmd, "timeout": 10}],
+                "hooks": [{"type": "command", "command": codex_cmd, "timeout": 10,
+                           "statusMessage": "Autopilot: checking approval request"}],
             })
             os.makedirs(os.path.dirname(hooks_path), exist_ok=True)
             with open(hooks_path, "w") as f:
