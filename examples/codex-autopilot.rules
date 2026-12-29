@@ -1,0 +1,63 @@
+# Autopilot rules for Codex. NOT installed automatically.
+# Review first, then copy to ~/.codex/rules/autopilot.rules and restart Codex.
+# Strictest decision wins across all rules files: forbidden > prompt > allow.
+# Test with: codex execpolicy check --pretty --rules ~/.codex/rules/autopilot.rules -- git status
+
+# --- forbidden: never run outside the sandbox ---
+prefix_rule(
+    pattern = ["git", "push", "--force"],
+    decision = "forbidden",
+    justification = "Force push is never auto-approved. Push normally or ask the human.",
+    match = ["git push --force origin main"],
+    not_match = ["git push origin main"],
+)
+prefix_rule(
+    pattern = ["sudo"],
+    decision = "forbidden",
+    justification = "sudo is never auto-approved.",
+)
+prefix_rule(
+    pattern = ["rm", "-rf"],
+    decision = "forbidden",
+    justification = "Recursive force delete is never auto-approved.",
+    match = ["rm -rf build"],
+)
+
+# --- prompt: always ask the human ---
+prefix_rule(
+    pattern = ["git", "push"],
+    decision = "prompt",
+    justification = "Pushing to a remote needs human approval.",
+)
+prefix_rule(
+    pattern = ["npm", "publish"],
+    decision = "prompt",
+    justification = "Publishing a package needs human approval.",
+)
+prefix_rule(
+    pattern = ["ssh"],
+    decision = "prompt",
+    justification = "Remote access needs human approval.",
+)
+prefix_rule(
+    pattern = ["curl"],
+    decision = "prompt",
+    justification = "Network fetch needs human approval (check the URL).",
+)
+
+# --- allow: read-only, skip the prompt ---
+prefix_rule(
+    pattern = ["git", "status"],
+    decision = "allow",
+    justification = "Read-only git status.",
+)
+prefix_rule(
+    pattern = ["git", "diff"],
+    decision = "allow",
+    justification = "Read-only git diff.",
+)
+prefix_rule(
+    pattern = ["git", "log"],
+    decision = "allow",
+    justification = "Read-only git log.",
+)

@@ -7,7 +7,7 @@ installing any software. Runs on the Python 3 already on the Mac.
 
 ```sh
 cd agent-autopilot
-python3 test_policy.py     # sanity check the rules
+python3 tests/test_policy.py     # sanity check the rules
 python3 install.py         # installs ~/.local/bin/agent-autopilot + hooks
 ```
 
@@ -26,7 +26,7 @@ hook shows as untrusted, trust it once via `/hooks` as a fallback. Revoke
 anytime in `/hooks`, or run `agent-autopilot update                 # git pull + reinstall
 agent-autopilot uninstall`.
 
-See [COMMANDS.md](COMMANDS.md) for the full allow / ask / blocked
+See [docs/COMMANDS.md](docs/COMMANDS.md) for the full allow / ask / blocked
 command list and how to add your own commands via
 `~/.config/agent-autopilot/allow.txt` / `deny.txt`.
 
@@ -53,19 +53,31 @@ agent-autopilot update                 # git pull + reinstall
 agent-autopilot uninstall
 ```
 
-## Files
+## Layout
 
-- `policy.py` — the green/yellow/red/black classifier (shared core)
-- `claude_hook.py` — Claude Code PreToolUse hook entry point
-- `codex_hook.py` — Codex PermissionRequest hook entry point (same policy)
-- `agent_autopilot.py` — the CLI (installed as `agent-autopilot`)
-- `paths.py` — XDG path definitions
-- `install.py` — bootstrap installer (delegates to the CLI)
-- `ui_dump.py` — read-only: dump what Accessibility sees in Claude/ChatGPT
-  (run while an approval card is visible; clicks nothing)
-- `codex-autopilot.rules` — Codex execpolicy rules, NOT auto-installed;
-  review, copy to `~/.codex/rules/autopilot.rules`, restart Codex
-- `test_policy.py` — classifier tests
+```
+install.py                  bootstrap installer (first install only)
+src/
+  agent_autopilot.py        CLI: status/mode/allow/deny/check/log/update
+  policy.py                 green/yellow/red/black classifier (shared core)
+  paths.py                  XDG path definitions
+  hooks/
+    claude_hook.py          Claude Code PreToolUse entry point
+    codex_hook.py           Codex PermissionRequest entry point
+tools/
+  ui_dump.py                read-only Accessibility dump (clicks nothing)
+tests/
+  test_policy.py            classifier tests (42 cases)
+docs/
+  COMMANDS.md               allow / ask / blocked command list
+examples/
+  allow.txt.example         custom auto-approve prefixes
+  deny.txt.example          custom blocked prefixes
+  codex-autopilot.rules     Codex execpolicy backstop, NOT auto-installed
+```
+
+Installed layout is flat under `~/.local/share/agent-autopilot/`;
+the folders above are for reading the repo.
 
 ## Modes (`agent-autopilot mode`)
 

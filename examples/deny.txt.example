@@ -1,0 +1,5 @@
+# Custom blocked (red) command prefixes, one per line.
+# Copy to ~/autopilot/deny.txt and edit. Takes effect immediately.
+# Examples:
+# gh pr merge
+# docker rm

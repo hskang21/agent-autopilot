@@ -1,0 +1,463 @@
+#!/usr/bin/env python3
+"""agent-autopilot — approval autopilot for Claude Code / Codex.
+
+Usage:
+  agent-autopilot update             git pull the source repo + reinstall
+  (first install only: python3 install.py from the clone)
+  agent-autopilot uninstall          remove hooks + trust record
+  agent-autopilot status             mode, hooks, paths
+  agent-autopilot mode [shadow|enforce-green]
+  agent-autopilot stop | resume      emergency stop / resume
+  agent-autopilot log [-n N]         show recent decisions
+  agent-autopilot allow list|add <prefix...>|remove <prefix...>
+  agent-autopilot deny  list|add <prefix...>|remove <prefix...>
+  agent-autopilot check <command...> classify a command (dry run)
+  agent-autopilot hook claude|codex  (internal: called by the apps)
+
+Paths (XDG, all under $HOME):
+  command  ~/.local/bin/agent-autopilot
+  program  ~/.local/share/agent-autopilot/
+  config   ~/.config/agent-autopilot/
+  log      ~/.local/state/agent-autopilot/log.jsonl
+"""
+import hashlib
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+try:
+    from paths import (ALLOW_FILE, BIN_DIR, BIN_PATH, CONFIG_DIR, DATA_DIR,
+                       DENY_FILE, HOME, LEGACY_DIR, LOG_FILE, MODE_FILE,
+                       STATE_DIR, STOP_FILE, ensure_dirs, read_mode)
+except ImportError:  # running from repo before paths.py is beside us
+    sys.path.insert(0, os.path.join(os.path.expanduser("~"),
+                                    ".local", "share", "agent-autopilot"))
+    from paths import (ALLOW_FILE, BIN_DIR, BIN_PATH, CONFIG_DIR, DATA_DIR,
+                       DENY_FILE, HOME, LEGACY_DIR, LOG_FILE, MODE_FILE,
+                       STATE_DIR, STOP_FILE, ensure_dirs, read_mode)
+
+# repo-relative source -> installed filename (flat in DATA_DIR)
+PROGRAM_FILES = {
+    "src/policy.py": "policy.py",
+    "src/paths.py": "paths.py",
+    "src/agent_autopilot.py": "agent_autopilot.py",
+    "src/hooks/claude_hook.py": "claude_hook.py",
+    "src/hooks/codex_hook.py": "codex_hook.py",
+    "tools/ui_dump.py": "ui_dump.py",
+}
+CLAUDE_SETTINGS = os.path.join(HOME, ".claude", "settings.json")
+CODEX_HOOKS = os.path.join(HOME, ".codex", "hooks.json")
+CODEX_CONFIG = os.path.join(HOME, ".codex", "config.toml")
+
+
+def source_dir():
+    """Where the program files come from: beside this file if present
+    (repo checkout or installed share dir), else the share dir."""
+    # repo checkout: this file is in src/, repo root is one level up
+    root = os.path.dirname(HERE)
+    if os.path.exists(os.path.join(root, "src", "policy.py")):
+        return root
+    if os.path.exists(os.path.join(HERE, "policy.py")):
+        return HERE  # installed share dir (flat)
+    return DATA_DIR
+
+
+def backup(path):
+    if os.path.exists(path):
+        dest = path + ".autopilot-backup-" + time.strftime("%Y%m%d%H%M%S")
+        shutil.copy2(path, dest)
+        print(f"backed up {path} -> {dest}")
+        return dest
+    return None
+
+
+def migrate_legacy():
+    """Copy ~/autopilot/{mode,allow,deny}.txt + log.jsonl to XDG dirs.
+    Never overwrites existing XDG files; legacy dir is left in place."""
+    if not os.path.isdir(LEGACY_DIR):
+        return
+    moved = []
+    for name, dest in (("mode.txt", MODE_FILE), ("allow.txt", ALLOW_FILE),
+                       ("deny.txt", DENY_FILE), ("log.jsonl", LOG_FILE)):
+        src = os.path.join(LEGACY_DIR, name)
+        if os.path.exists(src) and not os.path.exists(dest):
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            shutil.copy2(src, dest)
+            moved.append(name)
+    if moved:
+        print(f"migrated from ~/autopilot/: {', '.join(moved)} "
+              "(legacy dir left in place, delete manually)")
+
+
+def is_ours(command, kind):
+    return (f"hook {kind}" in command and "agent-autopilot" in command) or \
+           f"{kind}_hook.py" in command
+
+
+def register_claude():
+    settings = {}
+    if os.path.exists(CLAUDE_SETTINGS):
+        settings = json.load(open(CLAUDE_SETTINGS))
+    groups = settings.setdefault("hooks", {}).setdefault("PreToolUse", [])
+    cmd = f'"{BIN_PATH}" hook claude'
+    for group in groups:
+        for h in group.get("hooks", []):
+            if is_ours(h.get("command", ""), "claude"):
+                if h["command"] != cmd:
+                    backup(CLAUDE_SETTINGS)
+                    h["command"] = cmd
+                    h.setdefault("statusMessage", "Autopilot: checking tool call")
+                    _save_json(CLAUDE_SETTINGS, settings)
+                    print("Claude Code hook: updated to CLI command")
+                else:
+                    print("Claude Code hook: already registered")
+                return
+    backup(CLAUDE_SETTINGS)
+    groups.append({"matcher": "*", "hooks": [
+        {"type": "command", "command": cmd, "timeout": 10,
+         "statusMessage": "Autopilot: checking tool call"}]})
+    _save_json(CLAUDE_SETTINGS, settings)
+    print("Claude Code hook: registered (PreToolUse, all tools)")
+
+
+def register_codex():
+    data = {}
+    if os.path.exists(CODEX_HOOKS):
+        try:
+            data = json.load(open(CODEX_HOOKS))
+        except Exception:
+            print("Codex hooks.json is not valid JSON; leaving it untouched")
+            return
+    groups = data.setdefault("hooks", {}).setdefault("PermissionRequest", [])
+    cmd = f'"{BIN_PATH}" hook codex'
+    found = False
+    for group in groups:
+        for h in group.get("hooks", []):
+            if is_ours(h.get("command", ""), "codex"):
+                found = True
+                if h["command"] != cmd or not h.get("statusMessage"):
+                    backup(CODEX_HOOKS)
+                    h["command"] = cmd
+                    h.setdefault("statusMessage",
+                                 "Autopilot: checking approval request")
+                    _save_json(CODEX_HOOKS, data)
+                    print("Codex hook: updated to CLI command")
+                else:
+                    print("Codex hook: already registered")
+    if not found:
+        backup(CODEX_HOOKS)
+        groups.append({"matcher": "*", "hooks": [
+            {"type": "command", "command": cmd, "timeout": 10,
+             "statusMessage": "Autopilot: checking approval request"}]})
+        _save_json(CODEX_HOOKS, data)
+        print("Codex hook: registered (PermissionRequest, all tools)")
+    trust_codex(data)
+
+
+def _save_json(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+
+
+def codex_hook_hash(matcher, handler):
+    normalized = {"type": "command", "command": handler["command"],
+                  "timeout": handler.get("timeout", 600),
+                  "async": bool(handler.get("async", False))}
+    if handler.get("statusMessage") is not None:
+        normalized["statusMessage"] = handler["statusMessage"]
+    identity = {"event_name": "permission_request", "hooks": [normalized]}
+    if isinstance(matcher, str):
+        identity["matcher"] = matcher
+    serialized = json.dumps(identity, sort_keys=True, separators=(",", ":"),
+                            ensure_ascii=False)
+    return "sha256:" + hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+
+
+def find_codex_hook(data):
+    groups = data.get("hooks", {}).get("PermissionRequest", [])
+    for g, group in enumerate(groups):
+        for i, h in enumerate(group.get("hooks", [])):
+            if is_ours(h.get("command", ""), "codex"):
+                return g, i, group.get("matcher"), h
+    return None
+
+
+def trust_codex(data):
+    """Record trust in config.toml [hooks.state] (Orca-style): running
+    install is the user's consent, no separate /hooks step needed."""
+    found = find_codex_hook(data)
+    if not found:
+        return
+    g, i, matcher, handler = found
+    digest = codex_hook_hash(matcher, handler)
+    key = f"{os.path.realpath(CODEX_HOOKS)}:permission_request:{g}:{i}"
+    header = f'[hooks.state."{key}"]'
+    text = open(CODEX_CONFIG).read() if os.path.exists(CODEX_CONFIG) else ""
+    section_re = re.compile(r"^" + re.escape(header) + r"\n(?:[^\[\n].*\n?)*",
+                            re.M)
+    new_section = header + f'\ntrusted_hash = "{digest}"\n'
+    if section_re.search(text):
+        new_text = section_re.sub(new_section, text, count=1)
+    else:
+        new_text = text.rstrip("\n") + ("\n\n" if text.strip() else "") + new_section
+    if new_text == text:
+        print("Codex hook trust: already trusted (hash matches)")
+        return
+    backup(CODEX_CONFIG)
+    os.makedirs(os.path.dirname(CODEX_CONFIG), exist_ok=True)
+    with open(CODEX_CONFIG, "w") as f:
+        f.write(new_text)
+    print("Codex hook trust: recorded in config.toml [hooks.state]")
+    print(f"  trusted_hash = {digest}")
+
+
+def cmd_install():
+    ensure_dirs()
+    src = source_dir()
+    for rel, name in PROGRAM_FILES.items():
+        path = os.path.join(src, rel)
+        if not os.path.exists(path):  # flat installed layout
+            path = os.path.join(src, name)
+        shutil.copy2(path, os.path.join(DATA_DIR, name))
+    cli_src = os.path.join(DATA_DIR, "agent_autopilot.py")
+    shutil.copy2(cli_src, BIN_PATH)
+    os.chmod(BIN_PATH, os.stat(BIN_PATH).st_mode | stat.S_IXUSR |
+             stat.S_IXGRP | stat.S_IXOTH)
+    print(f"installed {BIN_PATH}")
+    print(f"program files -> {DATA_DIR}")
+    if os.path.isdir(os.path.join(src, ".git")):
+        with open(os.path.join(CONFIG_DIR, "source.txt"), "w") as f:
+            f.write(src + "\n")
+    migrate_legacy()
+    if not os.path.exists(MODE_FILE):
+        with open(MODE_FILE, "w") as f:
+            f.write("shadow\n")
+        print("mode: shadow (observe only)")
+    else:
+        print(f"mode: keeping existing {read_mode()}")
+    for path, label in ((ALLOW_FILE, "auto-approve"), (DENY_FILE, "blocked")):
+        if not os.path.exists(path):
+            with open(path, "w") as f:
+                f.write(f"# Custom {label} command prefixes, one per line.\n"
+                        "# Example: docker ps\n")
+            print(f"created {path}")
+    register_claude()
+    register_codex()
+    if BIN_DIR not in os.environ.get("PATH", "").split(":"):
+        print(f"NOTE: {BIN_DIR} is not on your PATH; add it to your shell "
+              "profile to run `agent-autopilot` directly.")
+    print("\nDone. Check with: agent-autopilot status")
+
+
+def cmd_update():
+    source_file = os.path.join(CONFIG_DIR, "source.txt")
+    try:
+        repo = open(source_file).read().strip()
+    except OSError:
+        repo = ""
+    if not repo or not os.path.isdir(os.path.join(repo, ".git")):
+        print("source repo unknown; run install once from your clone:")
+        print("  cd <agent-autopilot clone> && python3 install.py")
+        sys.exit(1)
+    print(f"updating {repo} ...")
+    result = subprocess.run(["git", "-C", repo, "pull", "--ff-only"])
+    if result.returncode != 0:
+        print("git pull failed; fix the repo state and retry "
+              "(nothing was reinstalled)")
+        sys.exit(result.returncode)
+    # Reinstall from the freshly pulled repo code via its bootstrap.
+    result = subprocess.run([sys.executable,
+                             os.path.join(repo, "install.py")])
+    sys.exit(result.returncode)
+
+
+def cmd_uninstall():
+    if os.path.exists(CLAUDE_SETTINGS):
+        settings = json.load(open(CLAUDE_SETTINGS))
+        groups = settings.get("hooks", {}).get("PreToolUse", [])
+        kept = [{**g, "hooks": [h for h in g.get("hooks", [])
+                                if not is_ours(h.get("command", ""), "claude")]}
+                for g in groups]
+        kept = [g for g in kept if g["hooks"]]
+        if "hooks" in settings:
+            settings["hooks"]["PreToolUse"] = kept
+        _save_json(CLAUDE_SETTINGS, settings)
+        print("Claude Code hook removed.")
+    if os.path.exists(CODEX_HOOKS):
+        try:
+            data = json.load(open(CODEX_HOOKS))
+            found = find_codex_hook(data)
+            if found and os.path.exists(CODEX_CONFIG):
+                g, i, _, _ = found
+                key = f"{os.path.realpath(CODEX_HOOKS)}:permission_request:{g}:{i}"
+                header = f'[hooks.state."{key}"]'
+                text = open(CODEX_CONFIG).read()
+                new = re.sub(r"^" + re.escape(header) + r"\n(?:[^\[\n].*\n?)*",
+                             "", text, count=1, flags=re.M)
+                if new != text:
+                    with open(CODEX_CONFIG, "w") as f:
+                        f.write(new)
+                    print("Codex hook trust record removed.")
+            groups = data.get("hooks", {}).get("PermissionRequest", [])
+            kept = [{**g, "hooks": [h for h in g.get("hooks", [])
+                                    if not is_ours(h.get("command", ""), "codex")]}
+                    for g in groups]
+            kept = [g for g in kept if g["hooks"]]
+            if "hooks" in data:
+                data["hooks"]["PermissionRequest"] = kept
+            _save_json(CODEX_HOOKS, data)
+            print("Codex hook removed.")
+        except Exception as exc:
+            print(f"Codex hooks.json not modified ({exc}).")
+    print(f"Config/log kept in {CONFIG_DIR} and {STATE_DIR} "
+          "(delete manually if wanted).")
+
+
+def cmd_status():
+    print(f"mode:      {read_mode()}"
+          + ("  (STOPPED)" if os.path.exists(STOP_FILE) else ""))
+    print(f"command:   {BIN_PATH}"
+          + ("" if os.path.exists(BIN_PATH) else "  (not installed)"))
+    print(f"program:   {DATA_DIR}")
+    print(f"config:    {CONFIG_DIR}")
+    print(f"log:       {LOG_FILE}")
+    claude = codex = False
+    try:
+        s = json.load(open(CLAUDE_SETTINGS))
+        claude = any(is_ours(h.get("command", ""), "claude")
+                     for g in s.get("hooks", {}).get("PreToolUse", [])
+                     for h in g.get("hooks", []))
+    except Exception:
+        pass
+    trusted = False
+    try:
+        data = json.load(open(CODEX_HOOKS))
+        found = find_codex_hook(data)
+        codex = bool(found)
+        if found:
+            g, i, matcher, handler = found
+            key = f"{os.path.realpath(CODEX_HOOKS)}:permission_request:{g}:{i}"
+            text = open(CODEX_CONFIG).read()
+            trusted = codex_hook_hash(matcher, handler) in text and key in text
+    except Exception:
+        pass
+    print(f"claude hook: {'registered' if claude else 'NOT registered'}")
+    print(f"codex hook:  {'registered' if codex else 'NOT registered'}"
+          + (", trusted" if trusted else ", NOT trusted" if codex else ""))
+    for label, path in (("allow", ALLOW_FILE), ("deny", DENY_FILE)):
+        entries = _list_entries(path)
+        print(f"{label}: {len(entries)} custom prefix(es)"
+              + (f" — {', '.join(entries)}" if entries else ""))
+
+
+def _list_entries(path):
+    try:
+        return [ln.strip() for ln in open(path)
+                if ln.strip() and not ln.strip().startswith("#")]
+    except OSError:
+        return []
+
+
+def cmd_list_file(path, args):
+    if not args or args[0] == "list":
+        entries = _list_entries(path)
+        print("\n".join(entries) if entries else "(empty)")
+    elif args[0] == "add" and len(args) > 1:
+        prefix = " ".join(args[1:])
+        if prefix in _list_entries(path):
+            print(f"already present: {prefix}")
+            return
+        ensure_dirs()
+        with open(path, "a") as f:
+            f.write(prefix + "\n")
+        print(f"added: {prefix} (effective immediately)")
+    elif args[0] == "remove" and len(args) > 1:
+        prefix = " ".join(args[1:])
+        lines = open(path).readlines() if os.path.exists(path) else []
+        kept = [ln for ln in lines if ln.strip() != prefix]
+        if len(kept) == len(lines):
+            print(f"not found: {prefix}")
+            return
+        with open(path, "w") as f:
+            f.writelines(kept)
+        print(f"removed: {prefix}")
+    else:
+        print(__doc__)
+        sys.exit(2)
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(__doc__)
+        return
+    cmd, args = argv[0], argv[1:]
+    if cmd == "update":
+        cmd_update()
+    elif cmd == "uninstall":
+        cmd_uninstall()
+    elif cmd == "status":
+        cmd_status()
+    elif cmd == "mode":
+        if not args:
+            print(read_mode())
+        elif args[0] in ("shadow", "enforce-green"):
+            ensure_dirs()
+            with open(MODE_FILE, "w") as f:
+                f.write(args[0] + "\n")
+            print(f"mode: {args[0]}")
+        else:
+            print("mode must be shadow or enforce-green")
+            sys.exit(2)
+    elif cmd == "stop":
+        ensure_dirs()
+        open(STOP_FILE, "w").close()
+        print("stopped: hooks now do nothing (resume with: agent-autopilot resume)")
+    elif cmd == "resume":
+        if os.path.exists(STOP_FILE):
+            os.remove(STOP_FILE)
+        print(f"resumed: mode {read_mode()}")
+    elif cmd == "log":
+        n = 20
+        if args[:1] == ["-n"] and len(args) > 1:
+            n = int(args[1])
+        try:
+            lines = open(LOG_FILE).readlines()
+        except OSError:
+            lines = []
+        print("".join(lines[-n:]) if lines else "(no log yet)", end="")
+    elif cmd == "allow":
+        cmd_list_file(ALLOW_FILE, args)
+    elif cmd == "deny":
+        cmd_list_file(DENY_FILE, args)
+    elif cmd == "check":
+        if not args:
+            print("usage: agent-autopilot check <command...>")
+            sys.exit(2)
+        sys.path.insert(0, DATA_DIR)
+        from policy import classify_bash
+        level, reason = classify_bash(" ".join(args), os.getcwd())
+        print(f"{level}: {reason}")
+    elif cmd == "hook" and args[:1] in (["claude"], ["codex"]):
+        sys.path.insert(0, DATA_DIR)
+        if args[0] == "claude":
+            import claude_hook
+            claude_hook.main()
+        else:
+            import codex_hook
+            codex_hook.main()
+    else:
+        print(__doc__)
+        sys.exit(2)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
