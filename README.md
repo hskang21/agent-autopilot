@@ -25,6 +25,10 @@ approach Orca uses), printing exactly what it trusted. No separate
 hook shows as untrusted, trust it once via `/hooks` as a fallback. Revoke
 anytime in `/hooks`, or run `python3 install.py --uninstall`.
 
+See [COMMANDS.md](COMMANDS.md) for the full allow / ask / blocked
+command list and how to add your own commands via
+`~/autopilot/allow.txt` / `deny.txt`.
+
 ## Files
 
 - `policy.py` — the green/yellow/red/black classifier (shared core)

@@ -49,6 +49,38 @@ GIT_YELLOW = {"add", "commit", "fetch", "pull", "checkout", "switch",
 GIT_RED = {"push", "reset", "clean", "filter-branch", "reflog"}
 
 
+def _custom_prefixes(filename):
+    """User command prefixes from allow.txt / deny.txt beside this file
+    (~/autopilot/). One prefix per line, # comments. Cached per mtime."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), filename)
+    try:
+        mtime = os.path.getmtime(path)
+    except OSError:
+        return []
+    cache = _custom_prefixes._cache
+    if cache.get(filename, (None,))[0] == mtime:
+        return cache[filename][1]
+    prefixes = []
+    try:
+        for line in open(path):
+            line = line.strip()
+            if line and not line.startswith("#"):
+                prefixes.append(tuple(line.split()))
+    except OSError:
+        prefixes = []
+    cache[filename] = (mtime, prefixes)
+    return prefixes
+_custom_prefixes._cache = {}
+
+
+def _matches_prefix(tokens, prefixes):
+    cmd = os.path.basename(tokens[0])
+    for prefix in prefixes:
+        if prefix and cmd == prefix[0] and tuple(tokens[1:len(prefix)]) == prefix[1:]:
+            return prefix
+    return None
+
+
 def _worst(results):
     return max(results, key=lambda r: LEVELS[r[0]])
 
@@ -120,6 +152,25 @@ def classify_segment(tokens, cwd):
         return ("black", "git force push")
     if re.search(r"(curl|wget)\b.*\|\s*(sudo\s+)?(sh|bash|zsh)\b", joined):
         return ("black", "pipe downloaded script into shell")
+
+    # --- user custom lists (allow.txt / deny.txt) ---
+    # After black rules and the sensitive-path scan, before category
+    # rules: a custom allow overrides yellow/red categories (e.g.
+    # "kubectl get") but never black, sudo/remote/credential tools,
+    # or sensitive paths (.env, .ssh, ...).
+    for tok in tokens[1:]:
+        if _is_sensitive(tok):
+            return ("red", f"touches sensitive path: {tok}")
+    if cmd in ("sudo", "ssh", "scp", "sftp", "telnet", "nc", "netcat",
+               "security", "keytool", "gpg", "pass", "op", "vault"):
+        pass  # hard red below; custom allow must not override
+    else:
+        hit = _matches_prefix(tokens, _custom_prefixes("deny.txt"))
+        if hit:
+            return ("red", f"custom deny: {' '.join(hit)}")
+        hit = _matches_prefix(tokens, _custom_prefixes("allow.txt"))
+        if hit:
+            return ("green", f"custom allow: {' '.join(hit)}")
 
     # --- red: escalate to human ---
     if cmd == "sudo":

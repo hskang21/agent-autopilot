@@ -150,6 +150,15 @@ def install():
     else:
         print(f"mode: keeping existing {open(mode_path).read().strip()}")
 
+    for name in ("allow.txt", "deny.txt"):
+        path = os.path.join(DEST, name)
+        if not os.path.exists(path):
+            with open(path, "w") as f:
+                f.write(f"# Custom {'auto-approve' if name=='allow.txt' else 'blocked'} "
+                        "command prefixes, one per line.\n"
+                        "# Example: docker ps\n")
+            print(f"created {path} (edit to add custom commands)")
+
     settings = load_settings()
     if hook_registered(settings):
         print("Claude Code hook: already registered, settings untouched")
