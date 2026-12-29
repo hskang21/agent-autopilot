@@ -70,6 +70,7 @@ tests/
   test_policy.py            classifier tests (42 cases)
 docs/
   COMMANDS.md               allow / ask / blocked command list
+  OUTPUT.md                 CLI output spec
 examples/
   allow.txt.example         custom auto-approve prefixes
   deny.txt.example          custom blocked prefixes

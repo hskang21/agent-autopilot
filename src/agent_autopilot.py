@@ -76,6 +76,21 @@ def note(msg):
     NOTES.append(msg)
 
 
+def row(label, value):
+    """One output row: two-space indent, label padded to 10, value.
+    See docs/OUTPUT.md for the full output spec."""
+    print(f"  {label:<10}{value}")
+
+
+def title(text):
+    print(text)
+    print()
+
+
+def error(msg):
+    print(f"error: {msg}", file=sys.stderr)
+
+
 def short(path):
     return "~" + path[len(HOME):] if path.startswith(HOME) else path
 
@@ -266,23 +281,22 @@ def cmd_install():
     register_claude()
     register_codex()
 
-    print("agent-autopilot installed")
-    print()
-    print(f"  command   {short(BIN_PATH)}")
+    title("agent-autopilot installed")
+    row("command", short(BIN_PATH))
     if aliases:
-        print(f"  aliases   {', '.join(aliases)}")
-    print(f"  program   {short(DATA_DIR)}/")
-    print(f"  config    {short(CONFIG_DIR)}/")
-    print(f"  log       {short(LOG_FILE)}")
-    print(f"  mode      {read_mode()}")
+        row("aliases", ", ".join(aliases))
+    row("program", short(DATA_DIR) + "/")
+    row("config", short(CONFIG_DIR) + "/")
+    row("log", short(LOG_FILE))
+    row("mode", read_mode())
     for n in NOTES:
         print(f"  {n}")
     if BIN_DIR not in os.environ.get("PATH", "").split(":"):
         print()
-        print(f"  NOTE: {short(BIN_DIR)} is not on your PATH; add it to your")
-        print("        shell profile to run `aap` directly.")
+        row("note", f"{short(BIN_DIR)} is not on your PATH; add it to your")
+        row("", "shell profile to run `aap` directly.")
     print()
-    print("  next: aap status")
+    row("next", "aap status")
 
 
 def cmd_update():
@@ -292,14 +306,13 @@ def cmd_update():
     except OSError:
         repo = ""
     if not repo or not os.path.isdir(os.path.join(repo, ".git")):
-        print("source repo unknown; run install once from your clone:")
-        print("  cd <agent-autopilot clone> && python3 install.py")
+        error("source repo unknown; run install once from your clone:")
+        error("  cd <agent-autopilot clone> && python3 install.py")
         sys.exit(1)
-    print(f"updating {repo} ...")
+    title(f"agent-autopilot update\n\n  repo      {short(repo)}")
     result = subprocess.run(["git", "-C", repo, "pull", "--ff-only"])
     if result.returncode != 0:
-        print("git pull failed; fix the repo state and retry "
-              "(nothing was reinstalled)")
+        error("git pull failed; nothing was reinstalled")
         sys.exit(result.returncode)
     # Reinstall from the freshly pulled repo code via its bootstrap.
     result = subprocess.run([sys.executable,
@@ -318,7 +331,7 @@ def cmd_uninstall():
         if "hooks" in settings:
             settings["hooks"]["PreToolUse"] = kept
         _save_json(CLAUDE_SETTINGS, settings)
-        print("Claude Code hook removed.")
+        note("claude hook: removed")
     if os.path.exists(CODEX_HOOKS):
         try:
             data = json.load(open(CODEX_HOOKS))
@@ -333,7 +346,7 @@ def cmd_uninstall():
                 if new != text:
                     with open(CODEX_CONFIG, "w") as f:
                         f.write(new)
-                    print("Codex hook trust record removed.")
+                    note("codex trust: record removed")
             groups = data.get("hooks", {}).get("PermissionRequest", [])
             kept = [{**g, "hooks": [h for h in g.get("hooks", [])
                                     if not is_ours(h.get("command", ""), "codex")]}
@@ -342,27 +355,23 @@ def cmd_uninstall():
             if "hooks" in data:
                 data["hooks"]["PermissionRequest"] = kept
             _save_json(CODEX_HOOKS, data)
-            print("Codex hook removed.")
+            note("codex hook: removed")
         except Exception as exc:
-            print(f"Codex hooks.json not modified ({exc}).")
+            note(f"codex hook: not modified ({exc})")
     for name in ("autopilot", "aap"):
         alias = os.path.join(BIN_DIR, name)
         if os.path.islink(alias) and os.readlink(alias) == BIN_PATH:
             os.remove(alias)
-            print(f"alias {name} removed.")
-    print(f"Config/log kept in {CONFIG_DIR} and {STATE_DIR} "
-          "(delete manually if wanted).")
+            note(f"alias {name}: removed")
+    title("agent-autopilot uninstalled")
+    for n in NOTES:
+        print(f"  {n}")
+    row("kept", f"{short(CONFIG_DIR)}/ and {short(STATE_DIR)}/")
+    row("", "(delete manually if wanted)")
 
 
 def cmd_status():
-    print(f"mode:      {read_mode()}"
-          + ("  (STOPPED)" if os.path.exists(STOP_FILE) else ""))
-    print(f"command:   {BIN_PATH}"
-          + ("" if os.path.exists(BIN_PATH) else "  (not installed)"))
-    print(f"program:   {DATA_DIR}")
-    print(f"config:    {CONFIG_DIR}")
-    print(f"log:       {LOG_FILE}")
-    claude = codex = False
+    claude = codex = trusted = False
     try:
         s = json.load(open(CLAUDE_SETTINGS))
         claude = any(is_ours(h.get("command", ""), "claude")
@@ -370,7 +379,6 @@ def cmd_status():
                      for h in g.get("hooks", []))
     except Exception:
         pass
-    trusted = False
     try:
         data = json.load(open(CODEX_HOOKS))
         found = find_codex_hook(data)
@@ -382,13 +390,21 @@ def cmd_status():
             trusted = codex_hook_hash(matcher, handler) in text and key in text
     except Exception:
         pass
-    print(f"claude hook: {'registered' if claude else 'NOT registered'}")
-    print(f"codex hook:  {'registered' if codex else 'NOT registered'}"
-          + (", trusted" if trusted else ", NOT trusted" if codex else ""))
+    title("agent-autopilot status")
+    row("mode", read_mode() + (" (stopped)" if os.path.exists(STOP_FILE) else ""))
+    row("command", short(BIN_PATH) + ("" if os.path.exists(BIN_PATH)
+                                      else " (not installed)"))
+    row("program", short(DATA_DIR) + "/")
+    row("config", short(CONFIG_DIR) + "/")
+    row("log", short(LOG_FILE))
+    row("claude", "hook registered" if claude else "hook NOT registered")
+    row("codex", ("hook registered" + (", trusted" if trusted
+                                       else ", NOT trusted"))
+        if codex else "hook NOT registered")
     for label, path in (("allow", ALLOW_FILE), ("deny", DENY_FILE)):
         entries = _list_entries(path)
-        print(f"{label}: {len(entries)} custom prefix(es)"
-              + (f" — {', '.join(entries)}" if entries else ""))
+        row(label, f"{len(entries)} custom prefix(es)"
+            + (f": {', '.join(entries)}" if entries else ""))
 
 
 def _list_entries(path):
@@ -406,22 +422,22 @@ def cmd_list_file(path, args):
     elif args[0] == "add" and len(args) > 1:
         prefix = " ".join(args[1:])
         if prefix in _list_entries(path):
-            print(f"already present: {prefix}")
+            row("allow" if "allow" in path else "deny", f"already present: {prefix}")
             return
         ensure_dirs()
         with open(path, "a") as f:
             f.write(prefix + "\n")
-        print(f"added: {prefix} (effective immediately)")
+        row("added", f"{prefix} (effective immediately)")
     elif args[0] == "remove" and len(args) > 1:
         prefix = " ".join(args[1:])
         lines = open(path).readlines() if os.path.exists(path) else []
         kept = [ln for ln in lines if ln.strip() != prefix]
         if len(kept) == len(lines):
-            print(f"not found: {prefix}")
+            error(f"not found: {prefix}")
             return
         with open(path, "w") as f:
             f.writelines(kept)
-        print(f"removed: {prefix}")
+        row("removed", prefix)
     else:
         print(__doc__)
         sys.exit(2)
@@ -445,18 +461,18 @@ def main(argv):
             ensure_dirs()
             with open(MODE_FILE, "w") as f:
                 f.write(args[0] + "\n")
-            print(f"mode: {args[0]}")
+            row("mode", args[0])
         else:
-            print("mode must be shadow or enforce-green")
+            error("mode must be shadow or enforce-green")
             sys.exit(2)
     elif cmd == "stop":
         ensure_dirs()
         open(STOP_FILE, "w").close()
-        print("stopped: hooks now do nothing (resume with: agent-autopilot resume)")
+        row("stopped", "hooks now do nothing (resume: aap resume)")
     elif cmd == "resume":
         if os.path.exists(STOP_FILE):
             os.remove(STOP_FILE)
-        print(f"resumed: mode {read_mode()}")
+        row("resumed", f"mode {read_mode()}")
     elif cmd == "log":
         n = 20
         if args[:1] == ["-n"] and len(args) > 1:
@@ -472,12 +488,13 @@ def main(argv):
         cmd_list_file(DENY_FILE, args)
     elif cmd == "check":
         if not args:
-            print("usage: agent-autopilot check <command...>")
+            error("usage: aap check <command...>")
             sys.exit(2)
         sys.path.insert(0, DATA_DIR)
         from policy import classify_bash
         level, reason = classify_bash(" ".join(args), os.getcwd())
-        print(f"{level}: {reason}")
+        row("level", level)
+        row("reason", reason)
     elif cmd == "hook" and args[:1] in (["claude"], ["codex"]):
         sys.path.insert(0, DATA_DIR)
         if args[0] == "claude":
