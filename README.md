@@ -15,7 +15,21 @@ Every approval request is classified:
 
 Full list: [docs/COMMANDS.md](docs/COMMANDS.md).
 
-## Install (first time only)
+## Install
+
+One command:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/hskang21/agent-autopilot/main/install.sh | sh
+aap status
+```
+
+This clones the repo to `~/.local/share/agent-autopilot/repo` and
+runs its `install.py`. Re-running it updates in place (or use
+`aap update` afterwards). Prefer to look before you run?
+Download `install.sh`, read it, then `sh install.sh` — same thing.
+
+Manual alternative:
 
 ```sh
 git clone https://github.com/hskang21/agent-autopilot.git
@@ -139,6 +153,7 @@ as `*.autopilot-backup-<timestamp>`.
 ## Repo layout
 
 ```
+install.sh                  one-command installer (curl | sh)
 install.py                  bootstrap installer (first install only)
 src/
   agent_autopilot.py        CLI: status/mode/allow/deny/check/log/update
