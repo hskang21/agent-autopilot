@@ -69,11 +69,22 @@ def source_dir():
     return DATA_DIR
 
 
+NOTES = []
+
+
+def note(msg):
+    NOTES.append(msg)
+
+
+def short(path):
+    return "~" + path[len(HOME):] if path.startswith(HOME) else path
+
+
 def backup(path):
     if os.path.exists(path):
         dest = path + ".autopilot-backup-" + time.strftime("%Y%m%d%H%M%S")
         shutil.copy2(path, dest)
-        print(f"backed up {path} -> {dest}")
+        note(f"backup: {short(dest)}")
         return dest
     return None
 
@@ -92,8 +103,7 @@ def migrate_legacy():
             shutil.copy2(src, dest)
             moved.append(name)
     if moved:
-        print(f"migrated from ~/autopilot/: {', '.join(moved)} "
-              "(legacy dir left in place, delete manually)")
+        note(f"migrated from ~/autopilot/: {', '.join(moved)}")
 
 
 def is_ours(command, kind):
@@ -115,16 +125,16 @@ def register_claude():
                     h["command"] = cmd
                     h.setdefault("statusMessage", "Autopilot: checking tool call")
                     _save_json(CLAUDE_SETTINGS, settings)
-                    print("Claude Code hook: updated to CLI command")
+                    note("claude hook: updated")
                 else:
-                    print("Claude Code hook: already registered")
+                    note("claude hook: already registered")
                 return
     backup(CLAUDE_SETTINGS)
     groups.append({"matcher": "*", "hooks": [
         {"type": "command", "command": cmd, "timeout": 10,
          "statusMessage": "Autopilot: checking tool call"}]})
     _save_json(CLAUDE_SETTINGS, settings)
-    print("Claude Code hook: registered (PreToolUse, all tools)")
+    note("claude hook: registered")
 
 
 def register_codex():
@@ -133,7 +143,7 @@ def register_codex():
         try:
             data = json.load(open(CODEX_HOOKS))
         except Exception:
-            print("Codex hooks.json is not valid JSON; leaving it untouched")
+            note("codex hook: hooks.json invalid, left untouched")
             return
     groups = data.setdefault("hooks", {}).setdefault("PermissionRequest", [])
     cmd = f'"{BIN_PATH}" hook codex'
@@ -148,16 +158,16 @@ def register_codex():
                     h.setdefault("statusMessage",
                                  "Autopilot: checking approval request")
                     _save_json(CODEX_HOOKS, data)
-                    print("Codex hook: updated to CLI command")
+                    note("codex hook: updated")
                 else:
-                    print("Codex hook: already registered")
+                    note("codex hook: already registered")
     if not found:
         backup(CODEX_HOOKS)
         groups.append({"matcher": "*", "hooks": [
             {"type": "command", "command": cmd, "timeout": 10,
              "statusMessage": "Autopilot: checking approval request"}]})
         _save_json(CODEX_HOOKS, data)
-        print("Codex hook: registered (PermissionRequest, all tools)")
+        note("codex hook: registered")
     trust_codex(data)
 
 
@@ -210,14 +220,13 @@ def trust_codex(data):
     else:
         new_text = text.rstrip("\n") + ("\n\n" if text.strip() else "") + new_section
     if new_text == text:
-        print("Codex hook trust: already trusted (hash matches)")
+        note("codex trust: already trusted")
         return
     backup(CODEX_CONFIG)
     os.makedirs(os.path.dirname(CODEX_CONFIG), exist_ok=True)
     with open(CODEX_CONFIG, "w") as f:
         f.write(new_text)
-    print("Codex hook trust: recorded in config.toml [hooks.state]")
-    print(f"  trusted_hash = {digest}")
+    note("codex trust: recorded")
 
 
 def cmd_install():
@@ -232,17 +241,16 @@ def cmd_install():
     shutil.copy2(cli_src, BIN_PATH)
     os.chmod(BIN_PATH, os.stat(BIN_PATH).st_mode | stat.S_IXUSR |
              stat.S_IXGRP | stat.S_IXOTH)
-    print(f"installed {BIN_PATH}")
+    aliases = []
     for name in ("autopilot", "aap"):
         alias = os.path.join(BIN_DIR, name)
         if os.path.islink(alias) or not os.path.exists(alias):
             if os.path.islink(alias):
                 os.remove(alias)
             os.symlink(BIN_PATH, alias)
-            print(f"alias: {name} -> agent-autopilot")
+            aliases.append(name)
         else:
-            print(f"alias {name}: skipped (a file with that name exists)")
-    print(f"program files -> {DATA_DIR}")
+            note(f"alias {name}: skipped (name already taken)")
     if os.path.isdir(os.path.join(src, ".git")):
         with open(os.path.join(CONFIG_DIR, "source.txt"), "w") as f:
             f.write(src + "\n")
@@ -250,21 +258,31 @@ def cmd_install():
     if not os.path.exists(MODE_FILE):
         with open(MODE_FILE, "w") as f:
             f.write("shadow\n")
-        print("mode: shadow (observe only)")
-    else:
-        print(f"mode: keeping existing {read_mode()}")
     for path, label in ((ALLOW_FILE, "auto-approve"), (DENY_FILE, "blocked")):
         if not os.path.exists(path):
             with open(path, "w") as f:
                 f.write(f"# Custom {label} command prefixes, one per line.\n"
                         "# Example: docker ps\n")
-            print(f"created {path}")
     register_claude()
     register_codex()
+
+    print("agent-autopilot installed")
+    print()
+    print(f"  command   {short(BIN_PATH)}")
+    if aliases:
+        print(f"  aliases   {', '.join(aliases)}")
+    print(f"  program   {short(DATA_DIR)}/")
+    print(f"  config    {short(CONFIG_DIR)}/")
+    print(f"  log       {short(LOG_FILE)}")
+    print(f"  mode      {read_mode()}")
+    for n in NOTES:
+        print(f"  {n}")
     if BIN_DIR not in os.environ.get("PATH", "").split(":"):
-        print(f"NOTE: {BIN_DIR} is not on your PATH; add it to your shell "
-              "profile to run `agent-autopilot` directly.")
-    print("\nDone. Check with: agent-autopilot status")
+        print()
+        print(f"  NOTE: {short(BIN_DIR)} is not on your PATH; add it to your")
+        print("        shell profile to run `aap` directly.")
+    print()
+    print("  next: aap status")
 
 
 def cmd_update():
