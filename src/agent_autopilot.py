@@ -79,7 +79,7 @@ def note(msg):
 def row(label, value):
     """One output row: two-space indent, label padded to 10, value.
     See docs/OUTPUT.md for the full output spec."""
-    print(f"  {label:<10}{value}")
+    print(f"  {label:<11}{value}")
 
 
 def title(text):
@@ -337,7 +337,7 @@ def cmd_uninstall():
         if "hooks" in settings:
             settings["hooks"]["PreToolUse"] = kept
         _save_json(CLAUDE_SETTINGS, settings)
-        note("claude hook: removed")
+        note("claude: hook removed")
     if os.path.exists(CODEX_HOOKS):
         try:
             data = json.load(open(CODEX_HOOKS))
@@ -352,7 +352,7 @@ def cmd_uninstall():
                 if new != text:
                     with open(CODEX_CONFIG, "w") as f:
                         f.write(new)
-                    note("codex trust: record removed")
+                    note("codex: trust record removed")
             groups = data.get("hooks", {}).get("PermissionRequest", [])
             kept = [{**g, "hooks": [h for h in g.get("hooks", [])
                                     if not is_ours(h.get("command", ""), "codex")]}
@@ -361,14 +361,14 @@ def cmd_uninstall():
             if "hooks" in data:
                 data["hooks"]["PermissionRequest"] = kept
             _save_json(CODEX_HOOKS, data)
-            note("codex hook: removed")
+            note("codex: hook removed")
         except Exception as exc:
             note(f"codex hook: not modified ({exc})")
     for name in ("autopilot", "aap"):
         alias = os.path.join(BIN_DIR, name)
         if os.path.islink(alias) and os.readlink(alias) == BIN_PATH:
             os.remove(alias)
-            note(f"alias {name}: removed")
+            note(f"alias: {name} removed")
     title("agent-autopilot uninstalled")
     for n in NOTES:
         label, _, value = n.partition(": ")
