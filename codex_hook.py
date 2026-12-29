@@ -4,9 +4,9 @@
 Registered in ~/.codex/hooks.json. Fires only when Codex needs approval,
 before the guardian reviewer or the user is asked. Reuses policy.py, so
 Claude Code and Codex share one green/yellow/red/black rule set and one
-log (~/autopilot/log.jsonl).
+log (~/.local/state/agent-autopilot/log.jsonl).
 
-Modes (first line of mode.txt next to this file):
+Modes (first line of ~/.config/agent-autopilot/mode.txt):
   shadow        log the would-be decision, decide nothing (default)
   enforce-green green -> allow, black/red -> deny with reason,
                 yellow -> decide nothing (normal guardian/user flow)
@@ -15,7 +15,7 @@ Note: Codex PermissionRequest has no "ask" decision, so red is denied
 with a message instead of escalated. The agent surfaces the denial and
 the human can run/approve the action manually if it was intended.
 
-Emergency stop: create a file named STOP next to this script.
+Emergency stop: agent-autopilot stop.
 """
 import datetime
 import json
@@ -26,20 +26,13 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from policy import classify  # noqa: E402
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-
-
-def read_mode():
-    try:
-        with open(os.path.join(HERE, "mode.txt")) as f:
-            return f.read().strip().splitlines()[0].strip() or "shadow"
-    except Exception:
-        return "shadow"
+from paths import LOG_FILE, STOP_FILE, read_mode  # noqa: E402
 
 
 def log(entry):
     try:
-        with open(os.path.join(HERE, "log.jsonl"), "a") as f:
+        os.makedirs(os.path.dirname(LOG_FILE), exist_ok=True)
+        with open(LOG_FILE, "a") as f:
             f.write(json.dumps(entry, ensure_ascii=False) + "\n")
     except Exception:
         pass
@@ -69,7 +62,7 @@ def main():
         tool_input = {"command": str(tool_input)}
     cwd = payload.get("cwd") or os.getcwd()
     mode = read_mode()
-    stopped = os.path.exists(os.path.join(HERE, "STOP"))
+    stopped = os.path.exists(STOP_FILE)
 
     try:
         level, reason = classify_codex(tool, tool_input, cwd)

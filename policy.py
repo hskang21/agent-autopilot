@@ -50,9 +50,13 @@ GIT_RED = {"push", "reset", "clean", "filter-branch", "reflog"}
 
 
 def _custom_prefixes(filename):
-    """User command prefixes from allow.txt / deny.txt beside this file
-    (~/autopilot/). One prefix per line, # comments. Cached per mtime."""
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), filename)
+    """User command prefixes from ~/.config/agent-autopilot/allow.txt
+    (or deny.txt). One prefix per line, # comments. Cached per mtime."""
+    try:
+        from paths import ALLOW_FILE, DENY_FILE
+        path = ALLOW_FILE if filename == "allow.txt" else DENY_FILE
+    except Exception:
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), filename)
     try:
         mtime = os.path.getmtime(path)
     except OSError:

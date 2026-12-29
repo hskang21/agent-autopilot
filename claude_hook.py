@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """Claude Code PreToolUse hook for Autopilot.
 
-Modes (first line of mode.txt next to this file):
+Modes (first line of ~/.config/agent-autopilot/mode.txt):
   shadow        log the would-be decision, change nothing (default)
   enforce-green auto-allow green, force prompt on red, deny black,
                 leave yellow to Claude Code's normal permission flow
 
-Emergency stop: create a file named STOP next to this script; the hook
-then does nothing at all. Delete it to resume.
+Emergency stop: agent-autopilot stop (creates STOP in the config dir).
 """
 import datetime
 import json
@@ -17,20 +16,13 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from policy import classify  # noqa: E402
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-
-
-def read_mode():
-    try:
-        with open(os.path.join(HERE, "mode.txt")) as f:
-            return f.read().strip().splitlines()[0].strip() or "shadow"
-    except Exception:
-        return "shadow"
+from paths import LOG_FILE, STOP_FILE, read_mode  # noqa: E402
 
 
 def log(entry):
     try:
-        with open(os.path.join(HERE, "log.jsonl"), "a") as f:
+        os.makedirs(os.path.dirname(LOG_FILE), exist_ok=True)
+        with open(LOG_FILE, "a") as f:
             f.write(json.dumps(entry, ensure_ascii=False) + "\n")
     except Exception:
         pass
@@ -46,7 +38,7 @@ def main():
     tool_input = payload.get("tool_input", {}) or {}
     cwd = payload.get("cwd") or os.getcwd()
     mode = read_mode()
-    stopped = os.path.exists(os.path.join(HERE, "STOP"))
+    stopped = os.path.exists(STOP_FILE)
 
     try:
         level, reason = classify(tool, tool_input, cwd)

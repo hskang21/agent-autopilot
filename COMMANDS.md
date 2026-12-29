@@ -22,7 +22,7 @@ Unparseable commands are red (fail closed). Command substitution
 - **Tests / builds**: `npm test`, `npm run`, `yarn test`, `yarn build`, `pnpm test`, `pnpm run`, `pytest`, `python -m pytest`, `python3 -m pytest`, `go test`, `go build`, `go vet`, `cargo test`, `cargo build`, `cargo check`, `swift test`, `swift build`, `xcodebuild`, `mvn test`, `mvn compile`, `gradle test`, `./gradlew test`, `./gradlew build`, `make test`, `make build`, `make check`, `tsc`, `eslint`, `prettier`, `ruff`, `mypy`, `node --test` (except `xcodebuild archive/exportArchive` → yellow)
 - **Workspace file ops**: `mkdir`, `touch`, `cp`, `mv`, `ln` with all paths inside the workspace
 - **Claude tools**: Read (non-sensitive), Write/Edit inside workspace, Glob/Grep/LS, WebSearch, MCP tools with get/list/search/read/view in the name
-- **Your custom list**: prefixes in `~/autopilot/allow.txt` (see below)
+- **Your custom list**: prefixes in `~/.config/agent-autopilot/allow.txt` (see below)
 
 Note: in Codex, the hook only fires when approval is requested, so green
 commands the sandbox already allows never reach it. Green matters for
@@ -52,7 +52,7 @@ requests the sandbox escalates (e.g. writing `.git`, cache dirs).
 - Destructive SQL via `psql`/`mysql`/`mongosh`/`redis-cli`/`sqlite3` (drop/delete/truncate/alter)
 - `docker system prune`, `docker volume rm/prune`; `kill -9`, `killall`, `pkill`; permissive/recursive `chmod`/`chown`
 - MCP tools with delete/remove/send/publish/deploy/pay/transfer in the name
-- **Your custom list**: prefixes in `~/autopilot/deny.txt`
+- **Your custom list**: prefixes in `~/.config/agent-autopilot/deny.txt`
 
 ## ⚫ Blocked, no exceptions (black)
 
@@ -62,7 +62,7 @@ requests the sandbox escalates (e.g. writing `.git`, cache dirs).
 
 ## Adding your own allow / block commands
 
-Edit `~/autopilot/allow.txt` (auto-approve) or `~/autopilot/deny.txt`
+Edit `~/.config/agent-autopilot/allow.txt` (auto-approve) or `~/.config/agent-autopilot/deny.txt`
 (block). One command prefix per line, `#` for comments:
 
 ```
