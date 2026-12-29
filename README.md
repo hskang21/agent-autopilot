@@ -39,15 +39,22 @@ hooks), `autopilot`, and `aap` (shortest). Examples use `aap`.
 
 ```sh
 aap status                     # mode, hooks, paths
-aap mode auto         # or: aap mode watch
+aap mode                       # show current mode
+aap mode auto                  # act: auto-approve green, block red/black
+aap mode watch                 # log only, change nothing (default)
+aap stop                       # emergency stop; hooks do nothing
+aap resume                     # resume after stop
+aap allow list                 # custom auto-approved prefixes
 aap allow add git commit       # yellow -> green, effective immediately
-aap allow list                 # also: allow remove <prefix...>
+aap allow remove git commit    # undo a custom allow
+aap deny list                  # custom blocked prefixes
 aap deny add gh pr merge       # custom blocked prefix
+aap deny remove gh pr merge    # undo a custom deny
 aap check git push             # dry-run classification, executes nothing
 aap log -n 20                  # recent decisions (JSONL)
 aap update                     # git pull the clone + reinstall
-aap stop                       # emergency stop; aap resume to undo
 aap uninstall                  # remove hooks, trust record, aliases
+aap help                       # full usage (also: aap -h / --help)
 ```
 
 There is no `install` subcommand: installing is the one-time
