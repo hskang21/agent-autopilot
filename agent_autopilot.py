@@ -2,8 +2,8 @@
 """agent-autopilot — approval autopilot for Claude Code / Codex.
 
 Usage:
-  agent-autopilot install            install/upgrade + register hooks
   agent-autopilot update             git pull the source repo + reinstall
+  (first install only: python3 install.py from the clone)
   agent-autopilot uninstall          remove hooks + trust record
   agent-autopilot status             mode, hooks, paths
   agent-autopilot mode [shadow|enforce-green]
@@ -260,10 +260,9 @@ def cmd_update():
         print("git pull failed; fix the repo state and retry "
               "(nothing was reinstalled)")
         sys.exit(result.returncode)
-    # Reinstall from the freshly pulled repo code.
+    # Reinstall from the freshly pulled repo code via its bootstrap.
     result = subprocess.run([sys.executable,
-                             os.path.join(repo, "agent_autopilot.py"),
-                             "install"])
+                             os.path.join(repo, "install.py")])
     sys.exit(result.returncode)
 
 
@@ -387,9 +386,7 @@ def main(argv):
         print(__doc__)
         return
     cmd, args = argv[0], argv[1:]
-    if cmd == "install":
-        cmd_install()
-    elif cmd == "update":
+    if cmd == "update":
         cmd_update()
     elif cmd == "uninstall":
         cmd_uninstall()
