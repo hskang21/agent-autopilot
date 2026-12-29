@@ -290,7 +290,8 @@ def cmd_install():
     if backups:
         row("backups", f"{len(backups)} file(s) saved")
     if BIN_DIR not in os.environ.get("PATH", "").split(":"):
-        row("note", f"{short(BIN_DIR)} not on PATH")
+        row("note", f"{short(BIN_DIR)} is not on your PATH; "
+                "add it so aap works in new shells")
     section("next")
     row("run", "aap status")
 
@@ -360,10 +361,26 @@ def cmd_uninstall():
             os.remove(alias)
             note(f"alias: {name} removed")
     title("agent-autopilot uninstalled")
+    section("removed")
+    codex_parts = [n.split(": ", 1)[1] for n in NOTES
+                   if n.startswith("codex: ")]
+    shown_codex = False
     for n in NOTES:
         label, _, value = n.partition(": ")
+        if label == "codex":
+            if shown_codex:
+                continue
+            shown_codex = True
+            value = ", ".join(codex_parts)
         row(label, value)
-    row("kept", f"{short(CONFIG_DIR)}/, {short(STATE_DIR)}/")
+    if not NOTES:
+        row("hooks", "none found")
+    section("kept")
+    row("config", short(CONFIG_DIR) + "/ (mode, allow, deny)")
+    row("log", short(LOG_FILE))
+    row("program", short(DATA_DIR) + "/")
+    section("next")
+    row("reinstall", "python3 install.py from your clone")
 
 
 def cmd_status():
@@ -394,8 +411,9 @@ def cmd_status():
                        if codex else "hook NOT registered"))
     for label, path in (("allow", ALLOW_FILE), ("deny", DENY_FILE)):
         entries = _list_entries(path)
-        print(f"{label}: {len(entries)} custom prefix(es)"
-              + (f": {', '.join(entries)}" if entries else ""))
+        print(f"{label}: {len(entries)} custom prefix(es)")
+        for entry in entries:
+            print(f"  {entry}")
     print()
     print(f"command: {short(BIN_PATH)}"
           + ("" if os.path.exists(BIN_PATH) else " (not installed)"))
@@ -411,10 +429,10 @@ def _list_entries(path):
         return []
 
 
-def cmd_list_file(path, args):
+def cmd_list_file(label, path, args):
     if not args or args[0] == "list":
         entries = _list_entries(path)
-        print("\n".join(entries) if entries else "(empty)")
+        print("\n".join(entries) if entries else f"{label} list is empty")
     elif args[0] == "add" and len(args) > 1:
         prefix = " ".join(args[1:])
         if prefix in _list_entries(path):
@@ -429,8 +447,8 @@ def cmd_list_file(path, args):
         lines = open(path).readlines() if os.path.exists(path) else []
         kept = [ln for ln in lines if ln.strip() != prefix]
         if len(kept) == len(lines):
-            error(f"not found: {prefix}")
-            return
+            error(f"not found in {label} list: {prefix}")
+            sys.exit(1)
         with open(path, "w") as f:
             f.writelines(kept)
         print(f"removed: {prefix}")
@@ -486,7 +504,8 @@ def main(argv):
         cmd_status()
     elif cmd == "mode":
         if not args:
-            print(read_mode())
+            print(f"mode: {read_mode()}"
+                  + (" (stopped)" if os.path.exists(STOP_FILE) else ""))
         elif args[0] in ("shadow", "enforce-green"):
             ensure_dirs()
             with open(MODE_FILE, "w") as f:
@@ -505,17 +524,20 @@ def main(argv):
         print(f"resumed: mode {read_mode()}")
     elif cmd == "log":
         n = 20
-        if args[:1] == ["-n"] and len(args) > 1:
+        if args[:1] == ["-n"]:
+            if len(args) < 2 or not args[1].isdigit():
+                error("usage: aap log [-n N]")
+                sys.exit(2)
             n = int(args[1])
         try:
             lines = open(LOG_FILE).readlines()
         except OSError:
             lines = []
-        print("".join(lines[-n:]) if lines else "(no log yet)", end="")
+        print("".join(lines[-n:]), end="") if lines else print("no log yet")
     elif cmd == "allow":
-        cmd_list_file(ALLOW_FILE, args)
+        cmd_list_file("allow", ALLOW_FILE, args)
     elif cmd == "deny":
-        cmd_list_file(DENY_FILE, args)
+        cmd_list_file("deny", DENY_FILE, args)
     elif cmd == "check":
         if not args:
             error("usage: aap check <command...>")
@@ -523,7 +545,11 @@ def main(argv):
         sys.path.insert(0, DATA_DIR)
         from policy import classify_bash
         level, reason = classify_bash(" ".join(args), os.getcwd())
-        print(f"{level}: {reason}")
+        meaning = {"green": "auto-approved",
+                   "yellow": "goes to guardian / you",
+                   "red": "blocked",
+                   "black": "blocked, no exceptions"}[level]
+        print(f"{level} ({meaning}): {reason}")
     elif cmd == "hook" and args[:1] in (["claude"], ["codex"]):
         sys.path.insert(0, DATA_DIR)
         if args[0] == "claude":
