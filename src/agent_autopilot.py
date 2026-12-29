@@ -281,20 +281,26 @@ def cmd_install():
     register_claude()
     register_codex()
 
+    # Outcome only, one row format; paths live in `aap status`.
+    def find(prefix):
+        return next((n.split(": ", 1)[1] for n in NOTES
+                     if n.startswith(prefix)), None)
     title("agent-autopilot installed")
-    row("command", short(BIN_PATH))
+    row("mode", read_mode())
+    row("claude", "hook " + (find("claude hook:") or "unknown"))
+    codex = find("codex hook:") or "unknown"
+    trust = find("codex trust:")
+    row("codex", "hook " + codex + (", trusted" if trust else ""))
     if aliases:
         row("aliases", ", ".join(aliases))
-    row("program", short(DATA_DIR) + "/")
-    row("config", short(CONFIG_DIR) + "/")
-    row("log", short(LOG_FILE))
-    row("mode", read_mode())
-    for n in NOTES:
-        print(f"  {n}")
+    migrated = find("migrated from ~/autopilot/:")
+    if migrated:
+        row("migrated", migrated + " (from ~/autopilot/)")
+    backups = [n for n in NOTES if n.startswith("backup:")]
+    if backups:
+        row("backups", f"{len(backups)} file(s) saved")
     if BIN_DIR not in os.environ.get("PATH", "").split(":"):
-        print()
-        row("note", f"{short(BIN_DIR)} is not on your PATH; add it to your")
-        row("", "shell profile to run `aap` directly.")
+        row("note", f"{short(BIN_DIR)} not on PATH")
     print()
     row("next", "aap status")
 
@@ -365,9 +371,9 @@ def cmd_uninstall():
             note(f"alias {name}: removed")
     title("agent-autopilot uninstalled")
     for n in NOTES:
-        print(f"  {n}")
-    row("kept", f"{short(CONFIG_DIR)}/ and {short(STATE_DIR)}/")
-    row("", "(delete manually if wanted)")
+        label, _, value = n.partition(": ")
+        row(label, value)
+    row("kept", f"{short(CONFIG_DIR)}/, {short(STATE_DIR)}/")
 
 
 def cmd_status():
