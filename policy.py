@@ -161,6 +161,26 @@ def classify_segment(tokens, cwd):
     for tok in tokens[1:]:
         if _is_sensitive(tok):
             return ("red", f"touches sensitive path: {tok}")
+    # Dangerous variants a broad custom allow must never green-light.
+    hard = None
+    if cmd in ("curl", "wget") and any(a in ("-X", "--request", "-d", "--data",
+            "-F", "--form", "-T", "--upload-file") for a in args):
+        hard = f"{cmd} sending data"
+    elif cmd in ("npm", "yarn", "pnpm") and args[:1] in (["publish"], ["unpublish"]):
+        hard = f"{cmd} publish"
+    elif cmd == "rm" and ("-r" in args or "-f" in args or "-rf" in args
+            or "-fr" in args or "--recursive" in args or "--force" in args):
+        hard = "rm with recursive/force flags"
+    elif cmd == "find" and any(a in ("-delete", "-exec", "-execdir") for a in args):
+        hard = "find with -delete/-exec"
+    elif cmd == "docker" and args[:2] in (["system", "prune"], ["volume", "rm"],
+            ["volume", "prune"]):
+        hard = "docker destructive prune/volume removal"
+    elif cmd in ("psql", "mysql", "mongosh", "redis-cli", "sqlite3") and \
+            re.search(r"\b(drop|delete|truncate|alter)\b", joined, re.I):
+        hard = f"destructive SQL via {cmd}"
+    if hard:
+        return ("red", hard)
     if cmd in ("sudo", "ssh", "scp", "sftp", "telnet", "nc", "netcat",
                "security", "keytool", "gpg", "pass", "op", "vault"):
         pass  # hard red below; custom allow must not override
