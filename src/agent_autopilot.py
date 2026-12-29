@@ -83,7 +83,9 @@ def row(label, value):
 
 
 def title(text):
-    print(text)
+    print("=" * 52)
+    print(text.upper())
+    print("=" * 52)
 
 
 def section(name):

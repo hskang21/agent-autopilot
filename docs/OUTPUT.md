@@ -4,7 +4,9 @@ Every command follows the same shape so output is scannable and
 script-friendly:
 
 ```
-agent-autopilot <result>          <- title, lowercase, one line
+====================================================
+AGENT-AUTOPILOT <RESULT>          <- title: uppercase, = banner
+====================================================
 
 paths                             <- section name, lowercase
 ----------------------------------------------------
