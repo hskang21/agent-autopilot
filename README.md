@@ -32,9 +32,6 @@ the installer is the consent, no separate `/hooks` step. If a future
 Codex changes the trust hash scheme and the hook shows as untrusted,
 trust it once via `/hooks` as a fallback.
 
-Legacy `~/autopilot/` config/log is migrated automatically; the old
-directory is left in place for you to delete.
-
 ## Commands
 
 Three names, same program: `agent-autopilot` (formal, used by the

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Bootstrap installer: installs the agent-autopilot CLI to
 ~/.local/bin/agent-autopilot (XDG layout under $HOME, no admin),
-registers Claude Code + Codex hooks, migrates legacy ~/autopilot/.
+registers Claude Code + Codex hooks.
 
 Equivalent to: python3 agent_autopilot.py install
 Uninstall:     agent-autopilot uninstall

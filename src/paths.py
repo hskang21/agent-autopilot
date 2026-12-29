@@ -5,7 +5,6 @@
   config    ~/.config/agent-autopilot/   (mode.txt, allow.txt, deny.txt, STOP)
   state/log ~/.local/state/agent-autopilot/log.jsonl
 Respects XDG_CONFIG_HOME / XDG_DATA_HOME / XDG_STATE_HOME if set.
-Legacy ~/autopilot/ is migrated by the installer, never read directly.
 """
 import os
 
@@ -18,7 +17,6 @@ CONFIG_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME") or
                           os.path.join(HOME, ".config"), "agent-autopilot")
 STATE_DIR = os.path.join(os.environ.get("XDG_STATE_HOME") or
                          os.path.join(HOME, ".local", "state"), "agent-autopilot")
-LEGACY_DIR = os.path.join(HOME, "autopilot")
 
 MODE_FILE = os.path.join(CONFIG_DIR, "mode.txt")
 ALLOW_FILE = os.path.join(CONFIG_DIR, "allow.txt")

@@ -34,13 +34,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 try:
     from paths import (ALLOW_FILE, BIN_DIR, BIN_PATH, CONFIG_DIR, DATA_DIR,
-                       DENY_FILE, HOME, LEGACY_DIR, LOG_FILE, MODE_FILE,
+                       DENY_FILE, HOME, LOG_FILE, MODE_FILE,
                        STATE_DIR, STOP_FILE, ensure_dirs, read_mode)
 except ImportError:  # running from repo before paths.py is beside us
     sys.path.insert(0, os.path.join(os.path.expanduser("~"),
                                     ".local", "share", "agent-autopilot"))
     from paths import (ALLOW_FILE, BIN_DIR, BIN_PATH, CONFIG_DIR, DATA_DIR,
-                       DENY_FILE, HOME, LEGACY_DIR, LOG_FILE, MODE_FILE,
+                       DENY_FILE, HOME, LOG_FILE, MODE_FILE,
                        STATE_DIR, STOP_FILE, ensure_dirs, read_mode)
 
 # repo-relative source -> installed filename (flat in DATA_DIR)
@@ -111,26 +111,8 @@ def backup(path):
     return None
 
 
-def migrate_legacy():
-    """Copy ~/autopilot/{mode,allow,deny}.txt + log.jsonl to XDG dirs.
-    Never overwrites existing XDG files; legacy dir is left in place."""
-    if not os.path.isdir(LEGACY_DIR):
-        return
-    moved = []
-    for name, dest in (("mode.txt", MODE_FILE), ("allow.txt", ALLOW_FILE),
-                       ("deny.txt", DENY_FILE), ("log.jsonl", LOG_FILE)):
-        src = os.path.join(LEGACY_DIR, name)
-        if os.path.exists(src) and not os.path.exists(dest):
-            os.makedirs(os.path.dirname(dest), exist_ok=True)
-            shutil.copy2(src, dest)
-            moved.append(name)
-    if moved:
-        note(f"migrated from ~/autopilot/: {', '.join(moved)}")
-
-
 def is_ours(command, kind):
-    return (f"hook {kind}" in command and "agent-autopilot" in command) or \
-           f"{kind}_hook.py" in command
+    return f"hook {kind}" in command and "agent-autopilot" in command
 
 
 def register_claude():
@@ -276,7 +258,6 @@ def cmd_install():
     if os.path.isdir(os.path.join(src, ".git")):
         with open(os.path.join(CONFIG_DIR, "source.txt"), "w") as f:
             f.write(src + "\n")
-    migrate_legacy()
     if not os.path.exists(MODE_FILE):
         with open(MODE_FILE, "w") as f:
             f.write("shadow\n")
@@ -305,9 +286,6 @@ def cmd_install():
     codex = find("codex hook:") or "unknown"
     trust = find("codex trust:")
     row("codex", "hook " + codex + (", trusted" if trust else ""))
-    migrated = find("migrated from ~/autopilot/:")
-    if migrated:
-        row("migrated", migrated + " (from ~/autopilot/)")
     backups = [n for n in NOTES if n.startswith("backup:")]
     if backups:
         row("backups", f"{len(backups)} file(s) saved")

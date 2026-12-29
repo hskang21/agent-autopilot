@@ -1,5 +1,5 @@
 # Custom auto-approve (green) command prefixes, one per line.
-# Copy to ~/autopilot/allow.txt and edit. Takes effect immediately,
+# Copy to ~/.config/agent-autopilot/allow.txt and edit. Takes effect immediately,
 # no restart and no re-trust needed.
 # A line matches when the command starts with exactly these tokens.
 # Examples:
