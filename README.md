@@ -23,7 +23,8 @@ records it in `~/.codex/config.toml` under `[hooks.state]` (the same
 approach Orca uses), printing exactly what it trusted. No separate
 `/hooks` step is needed. If a future Codex changes the hash scheme and the
 hook shows as untrusted, trust it once via `/hooks` as a fallback. Revoke
-anytime in `/hooks`, or run `agent-autopilot uninstall`.
+anytime in `/hooks`, or run `agent-autopilot update                 # git pull + reinstall
+agent-autopilot uninstall`.
 
 See [COMMANDS.md](COMMANDS.md) for the full allow / ask / blocked
 command list and how to add your own commands via
@@ -48,6 +49,7 @@ agent-autopilot deny add gh pr merge
 agent-autopilot check git push       # dry-run classification
 agent-autopilot log -n 20
 agent-autopilot stop                 # emergency stop; resume to undo
+agent-autopilot update                 # git pull + reinstall
 agent-autopilot uninstall
 ```
 
@@ -82,6 +84,7 @@ agent-autopilot resume
 ## Uninstall
 
 ```sh
+agent-autopilot update                 # git pull + reinstall
 agent-autopilot uninstall
 # optional: rm -rf ~/.config/agent-autopilot ~/.local/share/agent-autopilot \
 #   ~/.local/state/agent-autopilot ~/.local/bin/agent-autopilot

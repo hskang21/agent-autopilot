@@ -3,6 +3,7 @@
 
 Usage:
   agent-autopilot install            install/upgrade + register hooks
+  agent-autopilot update             git pull the source repo + reinstall
   agent-autopilot uninstall          remove hooks + trust record
   agent-autopilot status             mode, hooks, paths
   agent-autopilot mode [shadow|enforce-green]
@@ -25,6 +26,7 @@ import os
 import re
 import shutil
 import stat
+import subprocess
 import sys
 import time
 
@@ -218,6 +220,9 @@ def cmd_install():
              stat.S_IXGRP | stat.S_IXOTH)
     print(f"installed {BIN_PATH}")
     print(f"program files -> {DATA_DIR}")
+    if os.path.isdir(os.path.join(src, ".git")):
+        with open(os.path.join(CONFIG_DIR, "source.txt"), "w") as f:
+            f.write(src + "\n")
     migrate_legacy()
     if not os.path.exists(MODE_FILE):
         with open(MODE_FILE, "w") as f:
@@ -237,6 +242,29 @@ def cmd_install():
         print(f"NOTE: {BIN_DIR} is not on your PATH; add it to your shell "
               "profile to run `agent-autopilot` directly.")
     print("\nDone. Check with: agent-autopilot status")
+
+
+def cmd_update():
+    source_file = os.path.join(CONFIG_DIR, "source.txt")
+    try:
+        repo = open(source_file).read().strip()
+    except OSError:
+        repo = ""
+    if not repo or not os.path.isdir(os.path.join(repo, ".git")):
+        print("source repo unknown; run install once from your clone:")
+        print("  cd <agent-autopilot clone> && python3 install.py")
+        sys.exit(1)
+    print(f"updating {repo} ...")
+    result = subprocess.run(["git", "-C", repo, "pull", "--ff-only"])
+    if result.returncode != 0:
+        print("git pull failed; fix the repo state and retry "
+              "(nothing was reinstalled)")
+        sys.exit(result.returncode)
+    # Reinstall from the freshly pulled repo code.
+    result = subprocess.run([sys.executable,
+                             os.path.join(repo, "agent_autopilot.py"),
+                             "install"])
+    sys.exit(result.returncode)
 
 
 def cmd_uninstall():
@@ -361,6 +389,8 @@ def main(argv):
     cmd, args = argv[0], argv[1:]
     if cmd == "install":
         cmd_install()
+    elif cmd == "update":
+        cmd_update()
     elif cmd == "uninstall":
         cmd_uninstall()
     elif cmd == "status":
