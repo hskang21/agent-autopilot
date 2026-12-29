@@ -23,7 +23,7 @@ HOME = os.path.expanduser("~")
 DEST = os.path.join(HOME, "autopilot")
 SETTINGS = os.path.join(HOME, ".claude", "settings.json")
 HOOK_CMD = f'python3 "{os.path.join(DEST, "claude_hook.py")}"'
-FILES = ["policy.py", "claude_hook.py", "ui_dump.py"]
+FILES = ["policy.py", "claude_hook.py", "codex_hook.py", "ui_dump.py"]
 
 
 def load_settings():
@@ -79,6 +79,39 @@ def install():
         save_settings(settings)
         print("Claude Code hook: registered (PreToolUse, all tools)")
 
+    # --- Codex PermissionRequest hook (~/.codex/hooks.json) ---
+    hooks_path = os.path.join(HOME, ".codex", "hooks.json")
+    codex_cmd = f'python3 "{os.path.join(DEST, "codex_hook.py")}"'
+    hooks_data = {}
+    if os.path.exists(hooks_path):
+        try:
+            hooks_data = json.load(open(hooks_path))
+        except Exception:
+            print("Codex hooks.json exists but is not valid JSON; leaving it untouched")
+            hooks_data = None
+    if hooks_data is not None:
+        groups = hooks_data.setdefault("hooks", {}).setdefault("PermissionRequest", [])
+        already = any("codex_hook.py" in h.get("command", "")
+                      for g in groups for h in g.get("hooks", []))
+        if already:
+            print("Codex hook: already registered, hooks.json untouched")
+        else:
+            if os.path.exists(hooks_path):
+                backup = hooks_path + ".autopilot-backup-" + time.strftime("%Y%m%d%H%M%S")
+                shutil.copy2(hooks_path, backup)
+                print(f"backed up hooks.json -> {backup}")
+            groups.append({
+                "matcher": "*",
+                "hooks": [{"type": "command", "command": codex_cmd, "timeout": 10}],
+            })
+            os.makedirs(os.path.dirname(hooks_path), exist_ok=True)
+            with open(hooks_path, "w") as f:
+                json.dump(hooks_data, f, indent=2, ensure_ascii=False)
+                f.write("\n")
+            print("Codex hook: registered (PermissionRequest, all tools)")
+            print("  NOTE: run /hooks in Codex once to review and trust it,")
+            print("  otherwise Codex skips it.")
+
     codex_cfg = os.path.join(HOME, ".codex", "config.toml")
     print("\nCodex current approval settings (unchanged):")
     found = False
@@ -114,7 +147,27 @@ def uninstall():
     if "hooks" in settings:
         settings["hooks"]["PreToolUse"] = kept
     save_settings(settings)
-    print("Claude Code hook removed. ~/autopilot/ left in place (delete manually).")
+    print("Claude Code hook removed.")
+    hooks_path = os.path.join(HOME, ".codex", "hooks.json")
+    if os.path.exists(hooks_path):
+        try:
+            hooks_data = json.load(open(hooks_path))
+            groups = hooks_data.get("hooks", {}).get("PermissionRequest", [])
+            kept = []
+            for group in groups:
+                hooks = [h for h in group.get("hooks", [])
+                         if "codex_hook.py" not in h.get("command", "")]
+                if hooks:
+                    kept.append({**group, "hooks": hooks})
+            if "hooks" in hooks_data:
+                hooks_data["hooks"]["PermissionRequest"] = kept
+            with open(hooks_path, "w") as f:
+                json.dump(hooks_data, f, indent=2, ensure_ascii=False)
+                f.write("\n")
+            print("Codex hook removed.")
+        except Exception as exc:
+            print(f"Codex hooks.json not modified ({exc}); remove codex_hook.py manually.")
+    print("~/autopilot/ left in place (delete manually).")
 
 
 if __name__ == "__main__":

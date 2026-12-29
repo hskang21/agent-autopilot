@@ -8,18 +8,24 @@ installing any software. Runs on the Python 3 already on the Mac.
 ```sh
 cd autopilot-pack
 python3 test_policy.py     # sanity check the rules
-python3 install.py         # copies to ~/autopilot/, registers Claude hook
+python3 install.py         # copies to ~/autopilot/, registers Claude + Codex hooks
 ```
 
-Shadow mode changes nothing: every Claude Code tool call is classified
-green/yellow/red/black and logged to `~/autopilot/log.jsonl`, but Claude
-Code's normal permission flow still decides. Run it for a few days, then
-review the log against what you actually approved.
+Shadow mode changes nothing: every Claude Code tool call and every Codex
+approval request is classified green/yellow/red/black and logged to
+`~/autopilot/log.jsonl`, but the normal permission flow still decides.
+Run it for a few days, then review the log against what you actually
+approved.
+
+Codex requires a one-time trust step: run `/hooks` in Codex and trust the
+Autopilot PermissionRequest hook, otherwise Codex skips it. Re-trust after
+the hook command changes.
 
 ## Files
 
 - `policy.py` — the green/yellow/red/black classifier (shared core)
 - `claude_hook.py` — Claude Code PreToolUse hook entry point
+- `codex_hook.py` — Codex PermissionRequest hook entry point (same policy)
 - `install.py` — installer / `--uninstall`
 - `ui_dump.py` — read-only: dump what Accessibility sees in Claude/ChatGPT
   (run while an approval card is visible; clicks nothing)
@@ -30,8 +36,9 @@ review the log against what you actually approved.
 ## Modes (`~/autopilot/mode.txt`)
 
 - `shadow` — log only (default)
-- `enforce-green` — auto-allow green, force prompt on red, deny black,
-  yellow follows Claude Code's normal flow
+- `enforce-green` — auto-allow green, deny black; yellow follows the
+  normal flow. Red: Claude Code is forced to prompt; Codex has no "ask"
+  decision, so red is denied with a reason for the human to act on.
 
 ## Emergency stop
 
