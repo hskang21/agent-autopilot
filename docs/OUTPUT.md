@@ -22,7 +22,7 @@ paths
 
 status
 ----------------------------------------------------
-  mode       enforce-green
+  mode       auto
   claude     hook registered
   codex      hook registered, trusted
 
@@ -49,7 +49,7 @@ All other commands follow ordinary CLI layout, like git/gh:
 
 - `aap help` — `Usage:` / `Commands:` / `Examples:` / `Paths:`.
 - `aap status` — plain `key: value` lines.
-- One-line results are plain sentences (`mode: enforce-green`,
+- One-line results are plain sentences (`mode: auto`,
   `added: git commit (effective immediately)`, `red: git push`).
 - `aap log` prints raw JSONL, pipe-friendly.
 - Errors go to stderr as `error: <message>` with a non-zero exit;
