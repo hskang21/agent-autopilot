@@ -84,7 +84,12 @@ def row(label, value):
 
 def title(text):
     print(text)
+
+
+def section(name):
     print()
+    print(name)
+    print("-" * 52)
 
 
 def error(msg):
@@ -281,18 +286,23 @@ def cmd_install():
     register_claude()
     register_codex()
 
-    # Outcome only, one row format; paths live in `aap status`.
     def find(prefix):
         return next((n.split(": ", 1)[1] for n in NOTES
                      if n.startswith(prefix)), None)
     title("agent-autopilot installed")
+    section("paths")
+    row("command", short(BIN_PATH))
+    if aliases:
+        row("aliases", ", ".join(aliases))
+    row("program", short(DATA_DIR) + "/")
+    row("config", short(CONFIG_DIR) + "/")
+    row("log", short(LOG_FILE))
+    section("status")
     row("mode", read_mode())
     row("claude", "hook " + (find("claude hook:") or "unknown"))
     codex = find("codex hook:") or "unknown"
     trust = find("codex trust:")
     row("codex", "hook " + codex + (", trusted" if trust else ""))
-    if aliases:
-        row("aliases", ", ".join(aliases))
     migrated = find("migrated from ~/autopilot/:")
     if migrated:
         row("migrated", migrated + " (from ~/autopilot/)")
@@ -301,8 +311,8 @@ def cmd_install():
         row("backups", f"{len(backups)} file(s) saved")
     if BIN_DIR not in os.environ.get("PATH", "").split(":"):
         row("note", f"{short(BIN_DIR)} not on PATH")
-    print()
-    row("next", "aap status")
+    section("next")
+    row("run", "aap status")
 
 
 def cmd_update():
@@ -397,12 +407,14 @@ def cmd_status():
     except Exception:
         pass
     title("agent-autopilot status")
-    row("mode", read_mode() + (" (stopped)" if os.path.exists(STOP_FILE) else ""))
+    section("paths")
     row("command", short(BIN_PATH) + ("" if os.path.exists(BIN_PATH)
                                       else " (not installed)"))
     row("program", short(DATA_DIR) + "/")
     row("config", short(CONFIG_DIR) + "/")
     row("log", short(LOG_FILE))
+    section("status")
+    row("mode", read_mode() + (" (stopped)" if os.path.exists(STOP_FILE) else ""))
     row("claude", "hook registered" if claude else "hook NOT registered")
     row("codex", ("hook registered" + (", trusted" if trusted
                                        else ", NOT trusted"))

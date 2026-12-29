@@ -6,18 +6,22 @@ script-friendly:
 ```
 agent-autopilot <result>          <- title, lowercase, one line
 
-  <label>   <value>               <- rows: 2-space indent,
-  <label>   <value>                  label padded to 10 chars
-  <note>                            notes share the row indent
+paths                             <- section name, lowercase
+----------------------------------------------------
+  <label>    <value>              <- rows: 2-space indent,
+  <label>    <value>                 label padded to 11 chars
 
-  next      <suggested command>   <- optional, after a blank line
+status
+----------------------------------------------------
+  <label>    <value>
 ```
 
 Rules:
 
-- Title first, blank line, then rows. No other free-form lines.
-- Labels are lowercase, max 10 chars, left-aligned; values start at
-  column 13 always.
+- Title first, then sections separated by a 52-dash divider.
+- Install/status always show the paths section.
+- Labels are lowercase, max 11 chars, left-aligned; values start at
+  column 14 always.
 - Paths under $HOME are shortened to `~/...`.
 - Status words are lowercase (`registered`, `trusted`, `stopped`);
   problems are shouted (`NOT registered`, `NOT trusted`).
