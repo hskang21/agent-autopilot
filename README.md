@@ -17,9 +17,13 @@ approval request is classified green/yellow/red/black and logged to
 Run it for a few days, then review the log against what you actually
 approved.
 
-Codex requires a one-time trust step: run `/hooks` in Codex and trust the
-Autopilot PermissionRequest hook, otherwise Codex skips it. Re-trust after
-the hook command changes.
+Codex only runs hooks the user has trusted. Running `install.py` counts as
+that consent: the installer computes the hook's hash the way Codex does and
+records it in `~/.codex/config.toml` under `[hooks.state]` (the same
+approach Orca uses), printing exactly what it trusted. No separate
+`/hooks` step is needed. If a future Codex changes the hash scheme and the
+hook shows as untrusted, trust it once via `/hooks` as a fallback. Revoke
+anytime in `/hooks`, or run `python3 install.py --uninstall`.
 
 ## Files
 

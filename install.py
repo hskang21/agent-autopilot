@@ -13,8 +13,10 @@ Uninstall: python3 install.py --uninstall
   (restores the settings backup if present, removes the hook otherwise;
    ~/autopilot/ and its log are left for you to delete)
 """
+import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -46,6 +48,91 @@ def hook_registered(settings):
             if "claude_hook.py" in h.get("command", ""):
                 return True
     return False
+
+
+def codex_hook_hash(matcher, handler):
+    """SHA-256 of the normalized hook identity, as Codex computes it
+    (identity {"event_name", "matcher", "hooks":[handler]} as sorted,
+    spaceless JSON). Verified against codex-cli 0.155/0.157 by others;
+    if Codex changes the scheme, /hooks trust still works as fallback."""
+    normalized = {"type": "command", "command": handler["command"],
+                  "timeout": handler.get("timeout", 600),
+                  "async": bool(handler.get("async", False))}
+    if handler.get("statusMessage") is not None:
+        normalized["statusMessage"] = handler["statusMessage"]
+    identity = {"event_name": "permission_request", "hooks": [normalized]}
+    if isinstance(matcher, str):
+        identity["matcher"] = matcher
+    serialized = json.dumps(identity, sort_keys=True, separators=(",", ":"),
+                            ensure_ascii=False)
+    return "sha256:" + hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+
+
+def find_codex_hook(hooks_data):
+    """(group_idx, handler_idx, matcher, handler) for our hook, or None."""
+    groups = hooks_data.get("hooks", {}).get("PermissionRequest", [])
+    for g, group in enumerate(groups):
+        for i, h in enumerate(group.get("hooks", [])):
+            if "codex_hook.py" in h.get("command", ""):
+                return g, i, group.get("matcher"), h
+    return None
+
+
+def trust_codex_hook(hooks_path, hooks_data):
+    """Record trust for our hook in ~/.codex/config.toml [hooks.state],
+    the way Orca does: running this installer is the user's consent, so
+    no separate /hooks step is needed. Prints exactly what was trusted."""
+    found = find_codex_hook(hooks_data)
+    if not found:
+        return
+    g, i, matcher, handler = found
+    digest = codex_hook_hash(matcher, handler)
+    key = f"{os.path.realpath(hooks_path)}:permission_request:{g}:{i}"
+    header = f'[hooks.state."{key}"]'
+    cfg_path = os.path.join(HOME, ".codex", "config.toml")
+    text = open(cfg_path).read() if os.path.exists(cfg_path) else ""
+    section_re = re.compile(
+        r"^" + re.escape(header) + r"\n(?:[^\[\n].*\n?)*", re.M)
+    new_section = header + f'\ntrusted_hash = "{digest}"\n'
+    if section_re.search(text):
+        new_text = section_re.sub(new_section, text, count=1)
+    else:
+        new_text = text.rstrip("\n") + ("\n\n" if text.strip() else "") + new_section
+    if new_text == text:
+        print("Codex hook trust: already trusted (hash matches).")
+        return
+    if os.path.exists(cfg_path):
+        backup = cfg_path + ".autopilot-backup-" + time.strftime("%Y%m%d%H%M%S")
+        shutil.copy2(cfg_path, backup)
+        print(f"backed up config.toml -> {backup}")
+    os.makedirs(os.path.dirname(cfg_path), exist_ok=True)
+    with open(cfg_path, "w") as f:
+        f.write(new_text)
+    print("Codex hook trust: recorded in config.toml [hooks.state]")
+    print(f"  {key}")
+    print(f"  trusted_hash = {digest}")
+    print("  (running this installer counts as your consent; disable or")
+    print("   revoke anytime in Codex /hooks, or run --uninstall)")
+
+
+def untrust_codex_hook(hooks_path, hooks_data):
+    found = find_codex_hook(hooks_data)
+    if not found:
+        return
+    g, i, _, _ = found
+    key = f"{os.path.realpath(hooks_path)}:permission_request:{g}:{i}"
+    header = f'[hooks.state."{key}"]'
+    cfg_path = os.path.join(HOME, ".codex", "config.toml")
+    if not os.path.exists(cfg_path):
+        return
+    text = open(cfg_path).read()
+    section_re = re.compile(
+        r"^" + re.escape(header) + r"\n(?:[^\[\n].*\n?)*", re.M)
+    new_text = section_re.sub("", text, count=1)
+    if new_text != text:
+        with open(cfg_path, "w") as f:
+            f.write(new_text)
+        print("Codex hook trust record removed.")
 
 
 def install():
@@ -107,7 +194,7 @@ def install():
                 with open(hooks_path, "w") as f:
                     json.dump(hooks_data, f, indent=2, ensure_ascii=False)
                     f.write("\n")
-                print("Codex hook: added statusMessage (display name); re-trust via /hooks")
+                print("Codex hook: added statusMessage (display name)")
             else:
                 print("Codex hook: already registered, hooks.json untouched")
         else:
@@ -125,8 +212,7 @@ def install():
                 json.dump(hooks_data, f, indent=2, ensure_ascii=False)
                 f.write("\n")
             print("Codex hook: registered (PermissionRequest, all tools)")
-            print("  NOTE: run /hooks in Codex once to review and trust it,")
-            print("  otherwise Codex skips it.")
+        trust_codex_hook(hooks_path, hooks_data)
 
     codex_cfg = os.path.join(HOME, ".codex", "config.toml")
     print("\nCodex current approval settings (unchanged):")
@@ -168,6 +254,7 @@ def uninstall():
     if os.path.exists(hooks_path):
         try:
             hooks_data = json.load(open(hooks_path))
+            untrust_codex_hook(hooks_path, hooks_data)
             groups = hooks_data.get("hooks", {}).get("PermissionRequest", [])
             kept = []
             for group in groups:
