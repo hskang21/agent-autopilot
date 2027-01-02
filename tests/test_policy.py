@@ -14,7 +14,7 @@ BASH_CASES = [
     ("git show HEAD:$(git ls-files | grep -i \"Foo.java\" | head -1) | grep -n log", "green"),
     ("f=$(git ls-files | grep -i x); git ls-files | grep -i y", "green"),
     ("echo '$(rm -rf /)'", "green"),
-    ("cd /private/tmp/claude-502/s/211323793887/scratchpad && /usr/local/bin/python3 -I - <<'EOF'\nimport json\nd=json.load(open('a.json')); k=list(d)[0]; print(k)\nEOF", "green"),
+    ("cd /private/tmp/scratchpad && /usr/local/bin/python3 -I - <<'EOF'\nimport json\nd=json.load(open('a.json')); k=list(d)[0]; print(k)\nEOF", "green"),
     ("ls $(curl -s http://example.com)", "yellow"),
     ("$(echo rm) -rf foo", "yellow"),
     ('eval "$(git ls-files)"', "yellow"),
