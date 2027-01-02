@@ -26,7 +26,7 @@ READ_ONLY_CMDS = {
     "du", "df", "ps", "date", "whoami", "which", "type", "echo", "printf",
     "tree", "jq", "sort", "uniq", "cut", "awk", "sed", "diff", "md5",
     "shasum", "uname", "sw_vers", "basename", "dirname", "realpath",
-    "readlink", "hostname", "id", "env", "printenv", "history",
+    "readlink", "hostname", "id", "env", "printenv", "history", "cd",
 }
 # sed/awk/echo become writes with -i or redirection; handled below.
 
@@ -43,7 +43,7 @@ TEST_BUILD = [
 ]
 
 GIT_GREEN = {"status", "diff", "log", "show", "branch", "remote", "rev-parse",
-             "ls-files", "blame", "describe", "tag", "stash"}
+             "ls-files", "blame", "describe", "tag", "stash", "grep"}
 GIT_YELLOW = {"add", "commit", "fetch", "pull", "checkout", "switch",
               "restore", "merge", "rebase", "cherry-pick", "mv", "rm"}
 GIT_RED = {"push", "reset", "clean", "filter-branch", "reflog"}
@@ -314,26 +314,169 @@ def classify_segment(tokens, cwd):
     return ("yellow", f"unknown command: {cmd}")
 
 
+_HEREDOC_RE = re.compile(r"<<(-)?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\2")
+
+
+def _strip_heredocs(command):
+    """Remove heredoc bodies; keep the receiving command line intact.
+
+    Returns (cleaned_command, had_heredoc). Bodies run until a line that
+    is exactly the delimiter (leading tabs allowed for <<-).
+    """
+    lines = command.split("\n")
+    out, queue, had = [], [], False
+    for line in lines:
+        if queue:
+            delim, dash = queue[0]
+            if (line.lstrip("\t") if dash else line) == delim:
+                queue.pop(0)
+            continue  # body and delimiter lines are not shell
+        out.append(line)
+        for m in _HEREDOC_RE.finditer(line):
+            if line[m.start():m.start() + 3] == "<<<":
+                continue  # herestring, not a heredoc
+            queue.append((m.group(3), bool(m.group(1))))
+            had = True
+    return "\n".join(out), had
+
+
+def _extract_substitutions(command):
+    """Find $(...), `...`, <(...) and >(...) outside single quotes.
+
+    Returns (cleaned, subs) where each sub is (body, kind) with kind in
+    ("cmd", "process-in", "process-out", "backtick"), and cleaned has
+    each substitution replaced by the placeholder token __SUBST__.
+    Raises ValueError on unbalanced input (fail closed).
+    """
+    subs, out = [], []
+    i, n = 0, len(command)
+    in_single = in_double = False
+    while i < n:
+        ch = command[i]
+        if in_single:
+            out.append(ch)
+            if ch == "'":
+                in_single = False
+            i += 1
+            continue
+        if ch == "\\" and i + 1 < n:
+            out.append(command[i:i + 2])
+            i += 2
+            continue
+        if ch == "'" and not in_double:
+            in_single = True
+            out.append(ch)
+            i += 1
+            continue
+        if ch == '"':
+            in_double = not in_double
+            out.append(ch)
+            i += 1
+            continue
+        kind = None
+        if command.startswith("$(", i):
+            kind, start = "cmd", i + 2
+        elif command.startswith("<(", i):
+            kind, start = "process-in", i + 2
+        elif command.startswith(">(", i):
+            kind, start = "process-out", i + 2
+        if kind:
+            depth, j, sq, dq = 1, start, False, False
+            while j < n and depth:
+                c = command[j]
+                if sq:
+                    if c == "'":
+                        sq = False
+                elif c == "\\":
+                    j += 1
+                elif c == "'" and not dq:
+                    sq = True
+                elif c == '"':
+                    dq = not dq
+                elif c == "(":
+                    depth += 1
+                elif c == ")":
+                    depth -= 1
+                j += 1
+            if depth:
+                raise ValueError("unbalanced command substitution")
+            subs.append((command[start:j - 1], kind))
+            out.append("__SUBST__")
+            i = j
+            continue
+        if ch == "`":
+            j = command.find("`", i + 1)
+            if j == -1:
+                raise ValueError("unbalanced backtick substitution")
+            subs.append((command[i + 1:j], "backtick"))
+            out.append("__SUBST__")
+            i = j + 1
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out), subs
+
+
+
 def classify_bash(command, cwd):
     if not command or not command.strip():
         return ("yellow", "empty command")
-    if "$(" in command or "`" in command:
-        # Command substitution hides inner commands from segment parsing.
-        base = classify_bash(re.sub(r"\$\([^)]*\)", "true", command), cwd)
-        return _worst([base, ("yellow", "contains command substitution")])
+    # Fix 1: heredoc bodies are data for the receiving command, not shell.
+    command, had_heredoc = _strip_heredocs(command)
+    # Fix 2: classify command substitutions by their contents.
     try:
-        segments, operators = split_segments(command)
+        cleaned, subs = _extract_substitutions(command)
+    except ValueError as exc:
+        return ("red", f"unparseable command ({exc}); fail closed")
+    results = []
+    if subs:
+        # A substituted value in command position is never trusted.
+        if re.search(r"(^|[;&|]\s*)([A-Za-z_][A-Za-z0-9_]*=\S+\s+)*__SUBST__",
+                     cleaned):
+            results.append(("yellow",
+                            "command substitution in command position"))
+        for body, kind in subs:
+            if kind == "process-out":
+                results.append(("yellow", "process substitution >(…)"))
+                continue
+            level, reason = classify_bash(body, cwd)
+            if level != "green":
+                results.append((level, f"command substitution: {reason}"))
+    try:
+        segments, operators = split_segments(cleaned)
     except ValueError as exc:
         return ("red", f"unparseable command ({exc}); fail closed")
     if not segments:
-        return ("yellow", "no command segments")
+        return _worst(results) if results else ("yellow", "no command segments")
+    # eval / shell -c / source with a substitution: never green.
+    if subs:
+        for seg in segments:
+            toks = [t for t in seg
+                    if not re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", t)]
+            if not toks:
+                continue
+            cmd = os.path.basename(toks[0])
+            if cmd in ("eval", "source", ".") or (
+                    cmd in ("bash", "sh", "zsh") and "-c" in toks[1:]):
+                results.append(("yellow",
+                                f"{cmd} with command substitution"))
     # curl ... | sh across segments
     cmds = [os.path.basename(s[0]) if s else "" for s in segments]
     for i, op in enumerate(operators):
         if op == "|" and i + 1 < len(cmds) and cmds[i + 1] in ("sh", "bash", "zsh"):
             return ("black", "pipe into shell")
-    return _worst([classify_segment(s, cwd) for s in segments])
-
+    for seg in segments:
+        level, reason = classify_segment(seg, cwd)
+        # Interpreter reading a heredoc from stdin (python3 - <<'EOF'):
+        # the body was stripped above; judge the receiving command.
+        toks = [t for t in seg
+                if not re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", t)]
+        if (had_heredoc and toks and level == "yellow"
+                and os.path.basename(toks[0]) in ("python", "python3")
+                and "-" in toks[1:]):
+            level, reason = "green", "python heredoc script"
+        results.append((level, reason))
+    return _worst(results)
 
 def classify(tool_name, tool_input, cwd):
     """Classify one tool call. Returns (level, reason)."""
