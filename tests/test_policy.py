@@ -10,6 +10,11 @@ CWD = "/Users/dev.work/project"
 
 BASH_CASES = [
     ("git status", "green"),
+    ("ls foo 2>/dev/null", "green"),
+    ("ls foo 2> /dev/null", "green"),
+    ("ls foo > /dev/null", "green"),
+    ("ls foo >/dev/null 2>&1", "green"),
+    ("ls foo > /tmp/x", "red"),
     ("git diff HEAD~1", "green"),
     ("ls -la src/", "green"),
     ("rg -n TODO src/", "green"),

@@ -244,6 +244,8 @@ def classify_segment(tokens, cwd):
     for i, tok in enumerate(tokens):
         if tok in (">", ">>") and i + 1 < len(tokens):
             target = tokens[i + 1]
+            if target in ("/dev/null", "/dev/stdout", "/dev/stderr"):
+                continue
             if _is_sensitive(target) or not _inside(_resolve(target, cwd), cwd):
                 return ("red", f"redirect outside workspace: {target}")
             return ("yellow", f"redirect write inside workspace: {target}")
