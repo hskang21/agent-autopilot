@@ -466,6 +466,38 @@ def classify_bash(command, cwd):
         if op == "|" and i + 1 < len(cmds) and cmds[i + 1] in ("sh", "bash", "zsh"):
             return ("black", "pipe into shell")
     for seg in segments:
+        # Shell structure keywords are not commands.
+        if seg and seg[0] in ("done", "fi", "esac", "else", "}", ")"):
+            if len(seg) == 1:
+                continue
+            # e.g. done > /tmp/x: only the redirect still matters.
+            for i, tok in enumerate(seg):
+                if tok in (">", ">>") and i + 1 < len(seg):
+                    target = seg[i + 1]
+                    if target in ("/dev/null", "/dev/stdout", "/dev/stderr"):
+                        continue
+                    if _is_sensitive(target) or not _inside(
+                            _resolve(target, cwd), cwd):
+                        results.append(
+                            ("red", f"redirect outside workspace: {target}"))
+                    else:
+                        results.append(
+                            ("yellow",
+                             f"redirect write inside workspace: {target}"))
+            continue
+        while seg and seg[0] in ("do", "then", "else", "elif", "if",
+                                 "while", "until", "{", "(", "!"):
+            seg = seg[1:]
+        if not seg:
+            continue
+        if seg[0] == "for":
+            # for VAR in WORDS: words are data; any $(...) in them was
+            # already classified above.
+            results.append(("green", "for loop header"))
+            continue
+        if seg[0] == "case":
+            results.append(("yellow", "case statement"))
+            continue
         level, reason = classify_segment(seg, cwd)
         # Interpreter reading a heredoc from stdin (python3 - <<'EOF'):
         # the body was stripped above; judge the receiving command.

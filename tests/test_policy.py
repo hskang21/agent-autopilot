@@ -10,6 +10,12 @@ CWD = "/Users/dev.work/project"
 
 BASH_CASES = [
     ("git status", "green"),
+    ("for f in $(git ls-files | grep x); do echo \"$f\"; git show HEAD:$f | grep -n log; done", "green"),
+    ("if git diff --quiet; then echo ok; fi", "green"),
+    ("for f in a b; do rm -rf \"$f\"; done", "red"),
+    ("while read l; do curl -X POST x; done < list", "red"),
+    ("for f in a; do echo x; done > /tmp/y", "red"),
+    ("case x in a) echo a;; esac", "yellow"),
     ("git grep -n foo HEAD -- src", "green"),
     ("git show HEAD:$(git ls-files | grep -i \"Foo.java\" | head -1) | grep -n log", "green"),
     ("f=$(git ls-files | grep -i x); git ls-files | grep -i y", "green"),
